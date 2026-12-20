@@ -1,45 +1,64 @@
 #!/bin/sh
-# Reinstall the alien-screen daemon and its dependencies after sysupgrade.
-# Run from a machine with ssh access to the router:
+# Install the alien-screen, alien-stty and alien-fan packages on the router.
+# Run from a machine with ssh access and Internet:
 #   sh extras/install-extras.sh [root@192.168.1.1]
-# The base image must provide the USB CDC-ACM driver (/dev/ttyACM0).
+# Set ALIEN_EXTRAS_RELEASE to use another release tag, or ALIEN_EXTRAS_URL to
+# use another download base URL. The router needs apk (OpenWrt snapshots).
 set -eu
 
 ROUTER="${1:-root@192.168.1.1}"
-HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+TAG="${ALIEN_EXTRAS_RELEASE:-extras-2026.12.20}"
+URL_BASE="${ALIEN_EXTRAS_URL:-https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/download/$TAG}"
+CACHE="${TMPDIR:-/tmp}/amplifi-alien-extras-$TAG"
+APKS="alien-stty-2026.12.20-r1.apk alien-screen-2026.12.20-r1.apk alien-fan-2026.12.20-r1.apk amplifi-alien-extras-2026.12.20-r1.apk"
 
-for f in alien-screen.lua alien-screen.init alien-stty; do
-	if [ ! -f "$HERE/$f" ]; then
-		echo "missing $HERE/$f" >&2
+fetch() {
+	if command -v curl >/dev/null 2>&1; then
+		curl -fsSL -o "$CACHE/$1" "$URL_BASE/$1"
+	elif command -v wget >/dev/null 2>&1; then
+		wget -q -O "$CACHE/$1" "$URL_BASE/$1"
+	else
+		echo "need curl or wget to download the release assets" >&2
 		exit 1
+	fi
+}
+
+mkdir -p "$CACHE"
+for f in $APKS sha256sums; do
+	if [ ! -f "$CACHE/$f" ]; then
+		echo "Downloading $f..."
+		fetch "$f"
 	fi
 done
 
-echo "Uploading alien-screen extras to $ROUTER..."
-tar -cf - -C "$HERE" alien-screen.lua alien-screen.init alien-stty | ssh "$ROUTER" '
+if command -v sha256sum >/dev/null 2>&1; then
+	(cd "$CACHE" && sha256sum -c sha256sums)
+elif command -v shasum >/dev/null 2>&1; then
+	(cd "$CACHE" && shasum -a 256 -c sha256sums)
+else
+	echo "need sha256sum or shasum to verify the packages" >&2
+	exit 1
+fi
+
+echo "Installing extras on $ROUTER..."
+tar -cf - -C "$CACHE" $APKS | ssh "$ROUTER" '
 set -eu
 tmp=$(mktemp -d)
 trap "rm -rf $tmp" EXIT
 tar -xf - -C "$tmp"
 
-if command -v apk >/dev/null 2>&1; then
-	apk update >/dev/null
-	apk add lua >/dev/null
-elif command -v opkg >/dev/null 2>&1; then
-	opkg update >/dev/null
-	opkg install lua >/dev/null
-else
-	echo "no apk or opkg found" >&2
+if ! command -v apk >/dev/null 2>&1; then
+	echo "apk not found; these packages need an OpenWrt snapshot with apk" >&2
 	exit 1
 fi
 
-cp "$tmp/alien-screen.lua" /usr/sbin/alien-screen
-cp "$tmp/alien-screen.init" /etc/init.d/alien-screen
-cp "$tmp/alien-stty" /usr/sbin/alien-stty
-chmod 755 /usr/sbin/alien-screen /etc/init.d/alien-screen /usr/sbin/alien-stty
+apk update >/dev/null 2>&1 || true
+apk add --allow-untrusted --force-overwrite "$tmp"/*.apk
 
 /etc/init.d/alien-screen enable
 /etc/init.d/alien-screen restart
+/etc/init.d/alien-fan enable
+/etc/init.d/alien-fan start || true
 sleep 2
 if ubus call service list "{\"name\":\"alien-screen\"}" | grep -q "\"running\": true"; then
 	echo "alien-screen is running"

@@ -26,6 +26,30 @@ Keep `wpad-basic-mbedtls` in the base image. Switch to `wpad-mbedtls` only
 when the user selects `usteer` or needs those features, and remove
 `wpad-basic-mbedtls` first.
 
+## Prebuilt packages (release)
+
+The four `.apk` files are attached to the GitHub release
+`extras-2026.12.20`, with a `sha256sums` file. To install or reinstall the
+extras on the router from a machine with SSH access and Internet:
+
+```sh
+sh extras/install-extras.sh root@192.168.1.1
+```
+
+The script downloads the release assets, verifies `sha256sums`, uploads the
+packages and runs `apk add --allow-untrusted`. It needs `apk` on the router
+(OpenWrt snapshots). The package dependencies (`lua`, `kmod-usb-acm`,
+`kmod-hwmon-lm63`) must be present or available from the router feeds. The
+release is unsigned; the script verifies the hashes before uploading.
+
+Manual alternative, after downloading the four `.apk` files and verifying
+them:
+
+```sh
+apk add --allow-untrusted /tmp/alien-stty.apk /tmp/alien-screen.apk \
+  /tmp/alien-fan.apk /tmp/amplifi-alien-extras.apk
+```
+
 ## Community feed
 
 The `feed/` directory is an OpenWrt feed with these packages:

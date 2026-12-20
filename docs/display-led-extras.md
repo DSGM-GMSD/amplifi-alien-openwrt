@@ -93,16 +93,17 @@ These files are experimental and come without warranty.
 
 ## 3. Install
 
-From a machine with SSH access to the router:
+From a machine with SSH access and Internet:
 
 ```sh
 sh extras/install-extras.sh root@192.168.1.1
 ```
 
-The script streams `alien-screen.lua`, `alien-screen.init` and `alien-stty`
-over SSH, installs `lua` with `apk` (or `opkg` on older builds), copies them to
-`/usr/sbin/alien-screen`, `/etc/init.d/alien-screen` and `/usr/sbin/alien-stty`,
-enables the service, restarts it and checks that it runs.
+The script downloads the package release (`alien-stty`, `alien-screen`,
+`alien-fan` and the `amplifi-alien-extras` meta package), verifies
+`sha256sums`, uploads the `.apk` files over SSH, installs them with `apk add
+--allow-untrusted`, enables the services, restarts `alien-screen` and checks
+that it runs. See `extras.md` for the release and the manual alternative.
 
 Manual alternative:
 
