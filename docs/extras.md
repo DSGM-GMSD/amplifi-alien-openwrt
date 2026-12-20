@@ -26,6 +26,48 @@ Keep `wpad-basic-mbedtls` in the base image. Switch to `wpad-mbedtls` only
 when the user selects `usteer` or needs those features, and remove
 `wpad-basic-mbedtls` first.
 
+## Community feed
+
+The `feed/` directory is an OpenWrt feed with these packages:
+
+| Package | Contents | Depends |
+|---|---|---|
+| `alien-stty` | `/usr/sbin/alien-stty` (compiled C helper) | `libc` |
+| `alien-screen` | `/usr/sbin/alien-screen`, `/etc/init.d/alien-screen` | `lua`, `kmod-usb-acm`, `alien-stty` |
+| `alien-fan` | `/usr/sbin/alien-fan`, `/etc/init.d/alien-fan` | `kmod-hwmon-lm63` |
+| `amplifi-alien-extras` | Meta package: screen and fan | `alien-screen`, `alien-fan` |
+
+The `postinst` scripts enable `alien-screen` and `alien-fan` at boot. The files
+in `feed/*/files` and `feed/alien-stty/src` are copies of the scripts in
+`extras/`; keep them in sync when a script changes.
+
+Add the feed to a build tree and build the meta package:
+
+```sh
+echo 'src-link alienextras /path/to/amplifi-alien-openwrt/feed' >> feeds.conf
+scripts/feeds update alienextras
+scripts/feeds install -a -p alienextras
+make menuconfig        # Utilities -> amplifi-alien-extras
+make package/feeds/alienextras/amplifi-alien-extras/compile
+```
+
+The build writes the `.apk` files to `bin/packages/<arch>/alienextras/` (tested
+on 2026-12-20 with the `openwrt/main` tree, kernel `6.18.68`). The script
+packages are `noarch`; `alien-stty` is `aarch64_cortex-a53`.
+
+On 2026-12-20 the four local `.apk` files were installed on the router with:
+
+```sh
+apk add --allow-untrusted /tmp/alien-stty.apk /tmp/alien-screen.apk \
+  /tmp/alien-fan.apk /tmp/amplifi-alien-extras.apk
+```
+
+`--force-overwrite` is only needed when replacing files that were copied by
+hand earlier. The packages appeared in `apk list -I`, `alien-screen` restarted
+and stayed active, and `alien-fan` set `pwm1_enable=2` on the LM63. The `.apk`
+files were unsigned local builds; for regular use, build them into the image
+or publish them in a signed repository.
+
 ## Keeping extras across upgrades
 
 The installer only covers the first install. A normal `sysupgrade` keeps
