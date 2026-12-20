@@ -1,0 +1,11 @@
+# local artifacts - never publish
+*.bin
+*.itb
+*.sqfs
+*.tar
+*.tgz
+backup/
+build/
+out/
+logs/
+*.log

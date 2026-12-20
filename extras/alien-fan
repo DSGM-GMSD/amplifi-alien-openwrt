@@ -1,0 +1,62 @@
+#!/bin/sh
+# Program the LM63 hardware fan lookup table with the stock Ubiquiti curve.
+# Table from stock /etc/init.d/fanctl: temp2 sensor, 1 C hysteresis, PWM 31..255.
+
+set -e
+
+find_pwm() {
+	for h in /sys/class/hwmon/hwmon*; do
+		if [ "$(cat "$h/name" 2>/dev/null)" = lm63 ]; then
+			PWM=$h/pwm1
+			return 0
+		fi
+	done
+	return 1
+}
+
+# lm63 can be a module that loads after S11 runs: wait for its hwmon device.
+PWM=
+i=0
+until find_pwm; do
+	if [ "$i" -ge 60 ]; then
+		logger -t alien-fan "LM63 hwmon not found after 60 s"
+		exit 1
+	fi
+	i=$((i + 1))
+	sleep 1
+done
+H=${PWM%/pwm1}
+
+# Manual mode first: LUT PWM values are writable only in manual mode.
+echo 1 > "${PWM}_enable"
+echo 0 > "$PWM"
+
+# 1 C hysteresis. Mainline exposes the amount in millidegrees; the stock
+# driver had a degrees attribute.
+if [ -w "$H/pwm1_auto_point_temp_hyst" ]; then
+	echo 1000 > "$H/pwm1_auto_point_temp_hyst"
+elif [ -w "$H/pwm1_auto_point_hyst" ]; then
+	echo 1 > "$H/pwm1_auto_point_hyst"
+fi
+
+set_point() {
+	echo "$1" > "$H/pwm1_auto_point$2"_temp
+	echo "$3" > "$H/pwm1_auto_point$2"_pwm
+}
+
+set_point 58000 1 31
+set_point 61000 2 63
+set_point 64000 3 95
+set_point 68000 4 127
+set_point 72000 5 159
+set_point 76000 6 191
+set_point 80000 7 223
+set_point 85000 8 255
+
+# Automatic mode. The driver rejects it if the table is not monotonic.
+if ! echo 2 > "${PWM}_enable"; then
+	logger -t alien-fan "LM63 rejected the LUT, forcing full speed"
+	echo 1 > "${PWM}_enable"
+	echo 255 > "$PWM"
+	exit 1
+fi

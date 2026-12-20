@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# LM63 hardware fan curve, same lookup table as stock fanctl.
+START=11
+
+start() {
+	/usr/sbin/alien-fan
+}
+
+stop() {
+	# failsafe: full speed in manual mode
+	for h in /sys/class/hwmon/hwmon*; do
+		[ "$(cat "$h/name" 2>/dev/null)" = lm63 ] || continue
+		echo 1 > "$h/pwm1_enable"
+		echo 255 > "$h/pwm1"
+	done
+}
