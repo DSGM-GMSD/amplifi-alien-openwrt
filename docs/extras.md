@@ -25,3 +25,32 @@ not.
 Keep `wpad-basic-mbedtls` in the base image. Switch to `wpad-mbedtls` only
 when the user selects `usteer` or needs those features, and remove
 `wpad-basic-mbedtls` first.
+
+## Keeping extras across upgrades
+
+The installer only covers the first install. A normal `sysupgrade` keeps
+`/etc/config` and the files listed in `/etc/sysupgrade.conf`, but it recreates
+the overlay. Packages installed with `apk` and files that live only in the
+overlay are lost. Use these methods to keep the extras:
+
+1. **Package them.** Build `alien-screen`, `alien-stty` and `alien-fan` as
+   OpenWrt packages in a small community feed (or a single
+   `amplifi-alien-extras` meta package). Packages that are part of the image
+   are not lost on upgrade. With ASU/`owut`, the installed package list is
+   kept and the new image includes those packages.
+2. **Save plain files.** List script and config paths in
+   `/etc/sysupgrade.conf` or `/lib/upgrade/keep.d/`. `sysupgrade` backs them
+   up and restores them. This does not keep packages such as `lua` or
+   `kmod-usb-acm`, and it does not keep the installed package list.
+3. **Use ASU/`owut` for upgrades.** It rebuilds the image with the installed
+   feed packages (LuCI, SQM, adblock, usteer, `lua`, and so on) against the
+   new kernel and installs it with the configuration kept. This also avoids
+   kernel module version mismatches. Files that are not packages still need
+   method 1 or 2.
+4. **Reinstall script.** Run `extras/install-extras.sh` after each upgrade
+   while the extras are not packages.
+
+The future portable installer can install the chosen packages and set up
+`/etc/sysupgrade.conf` entries. It cannot make overlay files survive a plain
+`sysupgrade` on its own. The real fix is the community `amplifi-alien-extras`
+package plus ASU/`owut` (or Firmware Selector at install time).
