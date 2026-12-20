@@ -86,3 +86,47 @@ wifi reload
 - `phy1` is the ath11k 5 GHz radio; `phy0` is the QCA9984 5 GHz radio.
 - In the tested unit, keeping the QCA9984 radio disabled left all 5 GHz clients
   on the ath11k radio with better power.
+
+## 6. WPA3 (SAE)
+
+State as of 2026-12-20: **not tested yet** on the Alien. WPA3-Personal is a
+hostapd feature, not a separate extra. The default `wpad-basic-mbedtls`
+already includes `sae`, `sae-mixed` and PMF (802.11w). The `ath11k` driver
+supports WPA3 in AP mode, and the router uses the standard ath11k firmware
+`WLAN.HK.2.9.0.1-02146`.
+
+Test on the ath11k radios (`radio1` 5 GHz, `radio2` 2.4 GHz). Keep the QCA9984
+(`radio0`, `ath10k-ct`) as a separate test.
+
+Pure WPA3-Personal:
+
+```sh
+uci set wireless.default_radio1.encryption='sae'
+uci set wireless.default_radio1.ieee80211w='2'
+uci set wireless.default_radio1.key='<test passphrase>'
+uci commit wireless
+wifi reload
+```
+
+WPA2/WPA3 mixed mode: use `encryption='sae-mixed'` and `ieee80211w='1'`.
+OpenWrt defaults `sae_pwe` to `2` (H2E and HnP) outside 6 GHz. These options
+are also in LuCI under Network -> Wireless -> Edit -> Wireless Security.
+
+Test checklist:
+
+- Check that the AP starts: `iw dev`, `logread | grep -iE 'sae|hostapd|ath11k'`.
+- Connect a phone and a computer (Linux with `wpa_supplicant` or Windows).
+  Check `iw dev <if> station dump` and that traffic passes.
+- Test both radios, one SSID first. The firmware `WLAN.HK.2.9.0.1-02146` has
+  a known crash on IPQ8074 with two BSSes on one 2.4 GHz radio plus a client
+  that fails peer creation (`openwrt/openwrt#24864`).
+- Reboot, then power off for a minute and check that the client reconnects.
+- SSH or LuCI is enough for these tests; UART is not needed. Use UART only if
+  the router hangs or reboots without a shell. Without UART, keep a
+  `logread -f` capture running to see the last lines before a reset.
+
+If tests pass, WPA3 goes in the base support as a verified feature and is
+recorded in this file. It needs no DTS change and no extra package in
+`DEVICE_PACKAGES`. If it fails because of firmware or the BDF, that goes to
+`firmware_qca-wireless#88` or the device PR. If it needs `wpad-mbedtls`,
+that stays an optional package (see `extras.md`).

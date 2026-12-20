@@ -108,12 +108,20 @@ These must be fixed before a clean upstream PR:
    UBI layout, UART/TFTP procedure, root method without UART, and limits.
 6. **Extras as community packages** (not blockers for base support):
    `alien-screen` (screen/touch/LED/speed test), `alien-fan`, Bluetooth,
-   QCA9984 radio, audio and haptics.
+   QCA9984 radio, audio and haptics. The optional package list for the
+   installer is in [extras.md](extras.md).
 7. **Portable installer** (Windows/Linux/macOS): the config-keeping
    `sysupgrade` and the rollback to stock 4.0.8 were verified on hardware on
    2026-12-19, so this is ready to build. It checks model and stock version,
    verifies hashes, walks the user through the root step and Plan A, and keeps
-   the stock volumes for rollback.
+   the stock volumes for rollback. Optional checkboxes (all unchecked): LuCI
+   with `luci-mod-dashboard`, screen extras, fan curve, SQM, `adblock` with
+   `luci-app-adblock`, and `usteer` with `luci-app-usteer` (this one switches
+   `wpad-basic-mbedtls` to `wpad-mbedtls`).
+8. **WPA3-SAE tests** on the ath11k radios: not tested yet. Requirements and
+   test steps are in `network-wifi.md` section 6. It needs no extra package if
+   the default `wpad-basic-mbedtls` works. A failure caused by firmware or the
+   BDF goes to BDF PR #88 or the device PR.
 
 ## 5. How to help
 

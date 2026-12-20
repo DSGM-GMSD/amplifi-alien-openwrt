@@ -152,6 +152,50 @@ They do survive reboots and power cuts: on 2026-12-20 the router was powered
 off for several minutes and, after boot, the feeds, `luci`,
 `luci-mod-dashboard`, `uhttpd`, `rpcd` and `alien-screen` were still there.
 
+### A5c. SQM (optional extra)
+
+SQM (Smart Queue Management) is generic OpenWrt, not part of the device
+support. It is optional and off by default. On the clean image the kernel is
+built from `openwrt/main` (6.18.68), so `kmod-sched-cake` and `kmod-ifb` from
+the snapshot feed do not match the kernel. Compile SQM into the image:
+
+- Add the `luci` and `packages` feeds as in A5b, then run
+  `scripts/feeds update luci packages` and
+  `scripts/feeds install luci luci-app-sqm`.
+- Set in `.config`:
+
+  ```text
+  CONFIG_FEED_luci=y
+  CONFIG_FEED_packages=y
+  CONFIG_PACKAGE_luci=y
+  CONFIG_PACKAGE_luci-app-sqm=y
+  ```
+
+  The `luci` meta package brings `uhttpd`, `rpcd` and LuCI. `luci-app-sqm`
+alone does not bring a web server.
+- Build and flash with a config-keeping `sysupgrade`.
+
+On 2026-12-20 an image built this way was flashed on hardware. It contained
+`sqm-scripts`, `luci-app-sqm`, `kmod-sched-cake`, `kmod-ifb`, `tc-tiny` and
+`luci`. `sch_cake` and `ifb` loaded. With `/etc/config/sqm` (`wan`, download
+`27000`, upload `2700`, `cake`, `piece_of_cake.qos`, `linklayer ethernet`,
+`itarget`/`etarget auto`), `tc qdisc show` showed `cake` at 2700 Kbit on `wan`
+and 27 Mbit on `ifb4wan`. Those rates were placeholders from an old
+configuration: set your real line rate. No flow offloading was configured
+(`fw4 print`).
+
+Use LuCI at Network -> Smart Queue Management, or edit `/etc/config/sqm`.
+Disable software and hardware flow offloading in the firewall, otherwise SQM
+does not shape all traffic. `/etc/init.d/sqm status` can print "active with no
+instances" while the qdiscs are active; check `tc qdisc show` and the LuCI
+page.
+
+Persistence: in this image SQM is in ROM, so it survives reboots, power cuts
+and `sysupgrade`. `/etc/config/sqm` is in `/etc/config` and is kept by a
+config-keeping `sysupgrade`. If `luci-app-sqm` is installed with `apk` in the
+overlay instead, `sysupgrade` removes it. See `extras.md` for the other
+optional packages.
+
 ### A6. Rollback to stock 4.0.8
 
 From OpenWrt (SSH works):

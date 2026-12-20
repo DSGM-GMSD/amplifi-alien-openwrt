@@ -28,13 +28,14 @@ still active (2026-12-20).
 | Boot from NAND | Works | Persistent rootfs + overlay (`rootfs_data`) |
 | LAN1-LAN4, WAN | Works | DSA `qca8k` + `qca_edma` + `qca-ppe` + `uniphy`; 1 Gbps links |
 | SSH / LuCI | Works | `192.168.1.1` on LAN; root has an empty password at first boot. The clean test build has no LuCI by default; install it with `apk` (see install guide) |
-| Wi-Fi 6 (IPQ8074) | Works | 2.4 GHz and 5 GHz (`ath11k`, HE20/HE80) |
+| Wi-Fi 6 (IPQ8074) | Works | 2.4 GHz and 5 GHz (`ath11k`, HE20/HE80). WPA3-SAE not tested yet; see `docs/network-wifi.md` |
 | Wi-Fi 5 (QCA9984) | Works | Third radio (`ath10k-ct`, VHT80); disabled by default |
 | Fan (LM63) | Works | `alien-fan` service, LM63 hardware table with the stock curve (off below 58 C, PWM 31-255 from 58 to 85 C) |
 | Failsafe | Works | `f` key on the serial console; reset button uses the same code |
 | Reset button | Works | 10 s press runs factory reset and reboots with default config (clean test build, 2026-12-20) |
 | Screen + touch + LED ring | Works (community daemon) | Not in the image; clock and live fields verified on hardware 2026-12-20 and across reboot. Needs `kmod-usb-acm`, `lua` plus the daemon and `stty` helper in `extras/`; see `docs/display-led-extras.md` |
 | Speed test on screen | Works (community daemon) | Uses `speedtest-go`; needs Internet |
+| SQM (`cake`) | Works (optional extra) | Built into the clean test image with LuCI on 2026-12-20; `cake` active on `wan` and `ifb4wan`; see `docs/install-openwrt.md` A5c |
 | Root on stock 4.0.8 without UART | Works | Separate project, once tested |
 | Persistent install without UART | Works | New UBI volumes + `ubirename` (see install guide, path A) |
 | `sysupgrade` from OpenWrt | Works (same build, config kept) | Reflashed beta-2 over beta-2 on hardware; config and root password kept. Overlay is recreated: reinstall extras and packages with `extras/install-extras.sh`. `-n` not tested |
@@ -75,6 +76,8 @@ router.
   LED ring, touch, speed test, fan and other extras.
 - [docs/upstream-status.md](docs/upstream-status.md): open PRs, known defects
   in the current patch set, and the plan for upstream support.
+- [docs/extras.md](docs/extras.md): optional extras and future installer
+  options (LuCI, screen, fan, SQM, adblock, usteer) and wpad variants.
 - [extras/](extras/): reference `alien-screen` Lua daemon, init script, minimal
   `stty` helper and `install-extras.sh` (experimental, outside the OpenWrt
   image).
