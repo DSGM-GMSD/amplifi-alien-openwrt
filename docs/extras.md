@@ -53,7 +53,10 @@ make package/feeds/alienextras/amplifi-alien-extras/compile
 
 The build writes the `.apk` files to `bin/packages/<arch>/alienextras/` (tested
 on 2026-12-20 with the `openwrt/main` tree, kernel `6.18.68`). The script
-packages are `noarch`; `alien-stty` is `aarch64_cortex-a53`.
+packages are `noarch`; `alien-stty` is `aarch64_cortex-a53`. Remove the
+`src-link alienextras` line from `feeds.conf` before building a firmware image:
+otherwise the generated `/etc/apk/repositories.d/distfeeds.list` includes a
+`downloads.openwrt.org/.../alienextras/packages.adb` URL that does not exist.
 
 On 2026-12-20 the four local `.apk` files were installed on the router with:
 
