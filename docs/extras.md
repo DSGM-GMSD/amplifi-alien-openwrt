@@ -1,8 +1,9 @@
 # Optional extras and future installer options
 
 The clean device support does not include these extras. They are optional and
-stay outside the upstream PR. The portable installer (not built yet) should
-list them as checkboxes, all unchecked. After an install they can be added
+stay outside the upstream PR. A portable installer preview is in `installer/`;
+it is not published yet and waits for official support. The preview lists
+these extras, with LuCI and the screen packages checked by default. After an install they can be added
 with `apk` (snapshots), or compiled into a custom image. Packages installed in
 the overlay are lost on `sysupgrade`; packages compiled into the image are
 not.
@@ -15,6 +16,10 @@ not.
 | SQM | `luci-app-sqm`, `sqm-scripts`, `kmod-sched-cake`, `kmod-ifb`, `tc-tiny` (plus LuCI) | Off by default. Compile the kernel modules into the image: snapshot `kmod-*` packages do not match the clean kernel. See `install-openwrt.md`, A5c. |
 | Adblock | `luci-app-adblock` (pulls `adblock`) | DNS-based ad blocking. Needs Internet access to download blocklists. Uses the existing `dnsmasq`; `dnsmasq-full` is not required. Configure in LuCI at Services -> Adblock. |
 | usteer | `usteer`, `luci-app-usteer`, `wpad-mbedtls` | Off by default. Replace `wpad-basic-mbedtls` with `wpad-mbedtls` (they conflict) to get 802.11k/r/v. Set `ieee80211k=1` and `bss_transition=1` on the SSIDs (or in LuCI). Useful with two or more APs, or for 2.4/5 GHz band steering. |
+| WireGuard VPN | `kmod-wireguard`, `wireguard-tools`, `luci-proto-wireguard` | Off by default. Build the kernel module into the image: snapshot `kmod-*` packages do not match the clean kernel. |
+| DNS over HTTPS | `https-dns-proxy`, `luci-app-https-dns-proxy` | Off by default. Encrypts DNS queries. Needs Internet access and the `packages` feed. |
+| Dynamic DNS | `ddns-scripts`, `ddns-scripts-services`, `luci-app-ddns` | Off by default. Updates a DNS name with the WAN IP. Needs the `packages` and `luci` feeds. |
+| UPnP port mapping | `miniupnpd-nftables`, `luci-app-upnp` | Off by default. Opens ports on request for games and consoles. Uses nftables and reduces LAN security. |
 
 ## wpad variants
 
@@ -119,7 +124,8 @@ overlay are lost. Use these methods to keep the extras:
 4. **Reinstall script.** Run `extras/install-extras.sh` after each upgrade
    while the extras are not packages.
 
-The future portable installer can install the chosen packages and set up
-`/etc/sysupgrade.conf` entries. It cannot make overlay files survive a plain
-`sysupgrade` on its own. The real fix is the community `amplifi-alien-extras`
-package plus ASU/`owut` (or Firmware Selector at install time).
+The preview installer in `installer/` can install the chosen packages after
+the first boot. It cannot make overlay files survive a plain `sysupgrade` on
+its own. The real fix is the community `amplifi-alien-extras` package plus
+ASU/`owut` (or Firmware Selector at install time). See `installer/README.md`
+for the current preview, its limits and the interface design sources.

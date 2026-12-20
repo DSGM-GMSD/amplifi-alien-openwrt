@@ -85,6 +85,9 @@ router.
   `alien-fan` and `amplifi-alien-extras` packages.
 - [outreach/forum-post.md](outreach/forum-post.md): short update text for the
   OpenWrt forum thread.
+- [installer/](installer/): portable installer preview (Python server and
+  browser UI). Not published yet; waits for official support. Run
+  `python installer/run.py --demo` to see the interface without a router.
 
 ## Related links
 

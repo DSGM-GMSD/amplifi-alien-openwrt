@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "status": "developer-preview",
+  "target": {
+    "compatible": "ubiquiti,afi-aln-r",
+    "model": "Ubiquiti AmpliFi Alien Router",
+    "short_model": "AFi-ALN-R",
+    "stock_version": "4.0.8"
+  },
+  "release": {
+    "name": "Community test build 2026-12-20",
+    "version": "OpenWrt SNAPSHOT r0-0709b2a",
+    "kernel": "6.18.68",
+    "notes": "Community test build with the ath11k BDF from openwrt/firmware_qca-wireless#88. Not an official OpenWrt release.",
+    "asset": "openwrt-qualcommax-ipq807x-ubiquiti_afi-aln-r-squashfs-sysupgrade.bin",
+    "url": null,
+    "sha256": "8d59069f368f4fdac2aaf3ba5a5966949030778e7d66e3f270f0814a498721ea",
+    "size": 15728912,
+    "members": {
+      "kernel": {
+        "name": "sysupgrade-ubiquiti_afi-aln-r/kernel",
+        "size": 5843028,
+        "sha256": "a8bbcb9b541f90aef544230e8f5a2ecbbda18e6f44cf192a173fa5e2d40e425e"
+      },
+      "root": {
+        "name": "sysupgrade-ubiquiti_afi-aln-r/root",
+        "size": 9881600,
+        "sha256": "fe787d0a1c1a5ebf3470abed6c42bb610d93092554c135fa0c79f8d7a59f8680"
+      }
+    }
+  },
+  "extras_release": {
+    "tag": "extras-2026.12.20",
+    "url": "https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/download/extras-2026.12.20",
+    "sha256sums": "sha256sums",
+    "assets": {
+      "alien-fan-2026.12.20-r1.apk": "4b53bc7af722375c955fc60b5873993f2aad4f34032867722235c61d96df02da",
+      "alien-screen-2026.12.20-r1.apk": "66919459209471316642701b6df6db5f6dbf1f35eb334448c558b65af79db376",
+      "alien-stty-2026.12.20-r1.apk": "e53d8fd77773ed9304dbfd7b02d48157878b0cb876a8ae5b10feff29b8902a50",
+      "amplifi-alien-extras-2026.12.20-r1.apk": "1afa1d57db8f6e3ce99a41e30c942809d7836ed692371d28b4eaae45499684a3"
+    }
+  },
+  "extras": [
+    {
+      "id": "luci",
+      "label": "LuCI web interface",
+      "description": "Web UI with the dashboard page. Uses the luci and packages feeds.",
+      "packages": ["luci", "luci-mod-dashboard"],
+      "in_image": ["luci"],
+      "default": true,
+      "installable": true
+    },
+    {
+      "id": "screen",
+      "label": "Screen, touch, LED ring and speed test",
+      "description": "Community packages from the extras release: alien-screen, alien-stty and alien-fan, plus speedtest-go for the speed test on screen.",
+      "packages": ["lua", "alien-screen", "alien-stty", "alien-fan", "amplifi-alien-extras", "speedtest-go"],
+      "in_image": [],
+      "default": true,
+      "installable": true,
+      "community": true
+    },
+    {
+      "id": "sqm",
+      "label": "SQM traffic shaping",
+      "description": "Cake shaping with LuCI. Kernel modules must be built into the image.",
+      "packages": ["luci-app-sqm", "sqm-scripts", "kmod-sched-cake", "kmod-ifb"],
+      "in_image": ["luci-app-sqm", "sqm-scripts", "kmod-sched-cake", "kmod-ifb"],
+      "installable": true
+    },
+    {
+      "id": "adblock",
+      "label": "Adblock",
+      "description": "DNS ad blocking with LuCI. Needs Internet access for blocklists.",
+      "packages": ["adblock", "luci-app-adblock"],
+      "in_image": ["adblock", "luci-app-adblock"],
+      "installable": true
+    },
+    {
+      "id": "usteer",
+      "label": "usteer roaming",
+      "description": "802.11k/r/v support and band steering. Switches wpad-basic-mbedtls to wpad-mbedtls.",
+      "packages": ["usteer", "luci-app-usteer", "wpad-mbedtls"],
+      "in_image": ["usteer", "luci-app-usteer", "wpad-mbedtls"],
+      "installable": true
+    },
+    {
+      "id": "wireguard",
+      "label": "WireGuard VPN",
+      "description": "WireGuard VPN with LuCI. The kernel module must be built into the image.",
+      "packages": ["kmod-wireguard", "wireguard-tools", "luci-proto-wireguard"],
+      "in_image": [],
+      "installable": true
+    },
+    {
+      "id": "https_dns",
+      "label": "DNS over HTTPS",
+      "description": "Encrypts DNS queries with https-dns-proxy and LuCI. Needs Internet access.",
+      "packages": ["https-dns-proxy", "luci-app-https-dns-proxy"],
+      "in_image": [],
+      "installable": true
+    },
+    {
+      "id": "ddns",
+      "label": "Dynamic DNS",
+      "description": "Updates a DNS name with the WAN IP using ddns-scripts and LuCI.",
+      "packages": ["ddns-scripts", "ddns-scripts-services", "luci-app-ddns"],
+      "in_image": [],
+      "installable": true
+    },
+    {
+      "id": "upnp",
+      "label": "UPnP port mapping",
+      "description": "Opens ports on request for games and consoles with miniupnpd and LuCI. Reduces LAN security.",
+      "packages": ["miniupnpd-nftables", "luci-app-upnp"],
+      "in_image": [],
+      "installable": true
+    }
+  ]
+}

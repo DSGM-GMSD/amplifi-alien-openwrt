@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="alien-token" content="__ALIEN_TOKEN__">
+  <meta name="color-scheme" content="light">
+  <title>AlienWRT Installer</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">Skip to content</a>
+  <div class="shell">
+    <aside class="rail" aria-label="Installer steps">
+      <div class="brand">
+        <svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
+          <circle cx="20" cy="20" r="15" fill="none" stroke="currentColor" stroke-width="3.2"/>
+          <path d="M7 23.5a13.5 13.5 0 0 0 26 0" fill="none" stroke="#6FE39A" stroke-width="3.2" stroke-linecap="round"/>
+          <circle cx="20" cy="20" r="3.4" fill="currentColor"/>
+        </svg>
+        <div class="brand-copy">
+          <span class="brand-name">AlienWRT Installer</span>
+          <span class="brand-sub">AFi-ALN-R preview</span>
+        </div>
+      </div>
+      <nav id="steps" class="steps" aria-label="Steps"></nav>
+      <div class="rail-foot">
+        <p id="rail-note" class="rail-note">Developer preview. Not published yet.</p>
+        <p class="rail-meta">Community work. Not official OpenWrt.</p>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <span id="page-kicker" class="kicker">Setup</span>
+        <div class="topbar-right">
+          <span id="demo-flag" class="demo-flag" hidden>Demo mode</span>
+          <span id="conn-pill" class="conn-pill" data-on="false">
+            <span class="conn-dot" aria-hidden="true"></span>
+            <span id="conn-label">Not connected</span>
+          </span>
+        </div>
+      </header>
+
+      <div class="layout">
+        <section id="workspace" class="workspace" aria-live="polite"></section>
+
+        <aside class="context" aria-label="Target device and activity">
+          <section class="device-panel" aria-label="Target device">
+            <div class="device-head">
+              <span>Target device</span>
+              <span id="device-status" class="device-status">Not connected</span>
+            </div>
+            <div id="device-visual" class="device-visual" aria-hidden="true"></div>
+            <dl id="facts" class="facts"></dl>
+          </section>
+
+          <section class="log-panel" aria-label="Activity log">
+            <div class="log-head">
+              <span>Activity</span>
+              <button id="copy-log" class="text-btn" type="button">Copy log</button>
+            </div>
+            <div id="logs" class="logs" role="log" aria-live="polite" tabindex="0"></div>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
