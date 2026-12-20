@@ -25,7 +25,7 @@ reset button and the screen daemon worked.
 |---|---|---|
 | Boot from NAND | Works | Persistent rootfs + overlay (`rootfs_data`) |
 | LAN1-LAN4, WAN | Works | DSA `qca8k` + `qca_edma` + `qca-ppe` + `uniphy`; 1 Gbps links |
-| SSH / LuCI | Works | `192.168.1.1` on LAN; root has an empty password at first boot |
+| SSH / LuCI | Works | `192.168.1.1` on LAN; root has an empty password at first boot. The clean test build has no LuCI by default; install it with `apk` (see install guide) |
 | Wi-Fi 6 (IPQ8074) | Works | 2.4 GHz and 5 GHz (`ath11k`, HE20/HE80) |
 | Wi-Fi 5 (QCA9984) | Works | Third radio (`ath10k-ct`, VHT80); disabled by default |
 | Fan (LM63) | Works | `alien-fan` service, LM63 hardware table with the stock curve (off below 58 C, PWM 31-255 from 58 to 85 C) |

@@ -126,6 +126,27 @@ ubinfo /dev/ubi0
 ip -4 addr; iw dev
 ```
 
+### A5b. LuCI web UI (clean build)
+
+The clean test build from `openwrt/main` has no web UI: only SSH is open.
+On 2026-12-20 the `luci` and `packages` feeds were also missing from
+`/etc/apk/repositories.d/distfeeds.list`. To install LuCI:
+
+```sh
+cat >> /etc/apk/repositories.d/customfeeds.list <<'EOT'
+https://downloads.openwrt.org/snapshots/packages/aarch64_cortex-a53/luci/packages.adb
+https://downloads.openwrt.org/snapshots/packages/aarch64_cortex-a53/packages/packages.adb
+EOT
+apk update
+apk add luci
+```
+
+This installs `luci` with `uhttpd`, `rpcd` and `cgi-io`, enabled at boot.
+Open `http://192.168.1.1/` and log in as root. A request to
+`/cgi-bin/luci/` without a session returns 403 and the login page. The feed
+list and the packages are in the overlay, so `sysupgrade` removes them;
+repeat these steps after an upgrade.
+
 ### A6. Rollback to stock 4.0.8
 
 From OpenWrt (SSH works):
