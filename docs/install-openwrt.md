@@ -148,6 +148,9 @@ meta package does not include the Dashboard page (CPU, memory and traffic
 stats) that the community beta-2 image had; install it with
 `apk add luci-mod-dashboard`. The feed list and the packages are in the
 overlay, so `sysupgrade` removes them; repeat these steps after an upgrade.
+They do survive reboots and power cuts: on 2026-12-20 the router was powered
+off for several minutes and, after boot, the feeds, `luci`,
+`luci-mod-dashboard`, `uhttpd`, `rpcd` and `alien-screen` were still there.
 
 ### A6. Rollback to stock 4.0.8
 

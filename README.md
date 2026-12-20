@@ -19,7 +19,9 @@ OpenWrt image `SNAPSHOT r37154-726c639509`, kernel `6.18.55` (beta-2):
 Also tested on 2026-12-20: a clean test build from `openwrt/main` (commit
 `37ddd51`, kernel `6.18.68`, branch `qualcommax-ipq807x-amplifi-alien` in the
 fork) with the BDF from PR #88 injected for the test. LAN/WAN, Wi-Fi, fan,
-reset button and the screen daemon worked.
+reset button and the screen daemon worked. After a power cut of several
+minutes, the configuration, the added feeds, LuCI and `alien-screen` were
+still active (2026-12-20).
 
 | Area | Result | Notes |
 |---|---|---|
