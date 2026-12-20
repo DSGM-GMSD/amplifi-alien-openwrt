@@ -143,9 +143,11 @@ apk add luci
 
 This installs `luci` with `uhttpd`, `rpcd` and `cgi-io`, enabled at boot.
 Open `http://192.168.1.1/` and log in as root. A request to
-`/cgi-bin/luci/` without a session returns 403 and the login page. The feed
-list and the packages are in the overlay, so `sysupgrade` removes them;
-repeat these steps after an upgrade.
+`/cgi-bin/luci/` without a session returns 403 and the login page. The `luci`
+meta package does not include the Dashboard page (CPU, memory and traffic
+stats) that the community beta-2 image had; install it with
+`apk add luci-mod-dashboard`. The feed list and the packages are in the
+overlay, so `sysupgrade` removes them; repeat these steps after an upgrade.
 
 ### A6. Rollback to stock 4.0.8
 
