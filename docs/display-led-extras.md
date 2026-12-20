@@ -9,6 +9,8 @@ Reference files:
 
 - `extras/alien-screen.init` (procd service)
 - `extras/alien-screen.lua` (daemon, about 20 KB)
+- `extras/alien-stty` and `extras/alien-stty.c` (minimal static `stty` helper)
+- `extras/install-extras.sh` (reinstall script after `sysupgrade`)
 
 These files are experimental and come without warranty.
 
@@ -91,36 +93,55 @@ These files are experimental and come without warranty.
 
 ## 3. Install
 
+From a machine with SSH access to the router:
+
+```sh
+sh extras/install-extras.sh root@192.168.1.1
+```
+
+The script streams `alien-screen.lua`, `alien-screen.init` and `alien-stty`
+over SSH, installs `lua` with `apk` (or `opkg` on older builds), copies them to
+`/usr/sbin/alien-screen`, `/etc/init.d/alien-screen` and `/usr/sbin/alien-stty`,
+enables the service, restarts it and checks that it runs.
+
+Manual alternative:
+
 ```sh
 scp extras/alien-screen.lua root@192.168.1.1:/usr/sbin/alien-screen
 scp extras/alien-screen.init root@192.168.1.1:/etc/init.d/alien-screen
-ssh root@192.168.1.1 'chmod 755 /usr/sbin/alien-screen /etc/init.d/alien-screen'
-ssh root@192.168.1.1 'apk add lua speedtest-go kmod-usb-acm coreutils-stty'    # or opkg install on older builds
+scp extras/alien-stty root@192.168.1.1:/usr/sbin/alien-stty
+ssh root@192.168.1.1 'chmod 755 /usr/sbin/alien-screen /etc/init.d/alien-screen /usr/sbin/alien-stty'
+ssh root@192.168.1.1 'apk add lua'    # or opkg install lua on older builds
 ssh root@192.168.1.1 '/etc/init.d/alien-screen enable; /etc/init.d/alien-screen start'
 ```
 
-It needs `lua`, `speedtest-go` for the speed test, `kmod-usb-acm` for the USB
-device, and `coreutils-stty` to configure the serial port. `kmod-usb-acm`
-provides `/dev/ttyACM0`; beta-2 does not include it, so the screen stays on its
-"No ip address" message without it. Install the module that matches the running
-kernel. On 2026-12-19 the snapshot feed no longer had the package for beta-2's
-kernel hash (`6.18.55~453d3ff...`); the package from another `6.18.55`
-configuration had the same `vermagic` (`6.18.55 SMP mod_unload aarch64`), loaded
-with `insmod`, and worked. Copy that `cdc-acm.ko` to `/lib/modules/6.18.55/`
-and add `cdc-acm` to `/etc/modules.d/usb-acm` to make it load at boot.
+It needs `lua` and the USB ACM driver (`kmod-usb-acm`), which provides
+`/dev/ttyACM0`. The speed test also needs `speedtest-go` (`apk add speedtest-go`
+or `opkg install speedtest-go`) and Internet access. On beta-2, `kmod-usb-acm`
+was not in the image and the 2026-12-19 snapshot feed had no package for beta-2's
+kernel hash (`6.18.55~453d3ff...`); a `cdc-acm.ko` from another `6.18.55`
+configuration with the same `vermagic` (`6.18.55 SMP mod_unload aarch64`) loaded
+with `insmod` and worked. Copy that `cdc-acm.ko` to `/lib/modules/6.18.55/`
+and add `cdc-acm` to `/etc/modules.d/usb-acm` to load it at boot. The clean test
+image built from `openwrt/main` on 2026-12-20 already had `kmod-usb-acm` and
+`/dev/ttyACM0`.
 
-`coreutils-stty` provides `stty`; the daemon runs `stty -F /dev/ttyACM0 115200
-raw -echo -crtscts min 0 time 1` before it opens the port. Beta-2 has no `stty`
-applet. Without it, the port stays in its default mode, the screen answers
-`{"status":"error","error":"Failed to parse JSON message"}`, and the display
-stays on "No ip address" even when `/dev/ttyACM0` exists and the daemon is
-running. With `coreutils-stty` installed, the screen answers `"status":"ok"`
-and the daemon stays up across reboots (verified on 2026-12-19). After a
+The daemon runs `stty -F /dev/ttyACM0 115200 raw -echo -crtscts min 0 time 1`
+before it opens the port. The 2026-12-20 snapshot does not provide
+`coreutils-stty` and beta-2 has no `stty` applet, so `extras/alien-stty` is a
+small static aarch64 helper (source in `extras/alien-stty.c`) that sets the
+port to raw mode. The daemon uses `/usr/bin/stty` when it exists and otherwise
+`/usr/sbin/alien-stty`. Without raw mode the screen answers
+`{"status":"error","error":"Failed to parse JSON message"}` and does not
+update, even when `/dev/ttyACM0` exists and the daemon is running. With raw
+mode it answers `"status":"ok"` to the clock and UI messages every second;
+verified on hardware on 2026-12-20, including across a reboot (service enabled
+at boot, process running, no reload errors). `sysupgrade` recreates the
+overlay, so run `extras/install-extras.sh` again after an upgrade. After a
 stock firmware boot (for example during a rollback test), the LCM can retain
-`"notification":"ip"`; the daemon now sends `"notification":""` to clear it
-when WAN is up. This snapshot
-build uses `apk`; older OpenWrt builds use `opkg`. The init script uses procd
-and restarts the daemon on failure.
+`"notification":"ip"`; the daemon sends `"notification":""` to clear it when
+WAN is up. This snapshot build uses `apk`; older OpenWrt builds use `opkg`. The
+init script uses procd and restarts the daemon on failure.
 
 The daemon retries the display open every 2 seconds, so it can start before
 the screen enumerates. If the screen is unplugged or resets, the daemon exits

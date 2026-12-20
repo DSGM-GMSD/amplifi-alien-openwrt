@@ -344,7 +344,9 @@ while not device_exists(DEV) do
   os.execute("sleep 2")
 end
 
-os.execute("stty -F " .. DEV .. " 115200 raw -echo -crtscts min 0 time 1 2>/dev/null")
+local stty_cmd = "/usr/sbin/alien-stty"
+if run("test -x /usr/bin/stty && echo ok") == "ok\n" then stty_cmd = "/usr/bin/stty" end
+os.execute(stty_cmd .. " -F " .. DEV .. " 115200 raw -echo -crtscts min 0 time 1 2>/dev/null")
 
 local tty = io.open(DEV, "r+")
 if not tty then

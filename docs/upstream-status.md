@@ -1,16 +1,17 @@
 # Upstream status and what is still needed
 
-State as of 2026-12-19.
+State as of 2026-12-20.
 
 ## 1. Open items
 
 | Item | Where | State |
 |---|---|---|
-| Device support PR | <https://github.com/openwrt/openwrt/pull/21712> | Open. Author `professor-jonny`. One commit, no hardware testing. Review from 2026-12-14 lists defects. |
+| Device support PR | <https://github.com/openwrt/openwrt/pull/21712> | Open draft, conflicts with `main`. Author `professor-jonny`. Commented on 2026-12-20 with clean-branch tests: <https://github.com/openwrt/openwrt/pull/21712#issuecomment-7885077911> |
 | Board data file (BDF) PR | <https://github.com/openwrt/firmware_qca-wireless/pull/88> | Open since May 2025, not merged, no recent review. |
 | Forum thread | <https://forum.openwrt.org/t/ipq8074a-add-support-for-ubiquiti-amplifi-alien-router/230912> | Active. Post 204 (2026-12-17) publishes the root method without UART. |
 | Wiki (TOH inbox) | <https://openwrt.org/inbox/toh/ubiquiti/afi-aln-r_1> | Outdated (wrong device image and old IPs). Says "not supported". |
 | Community fork | <https://github.com/UnofficialVim/pj_openwrt>, branch `openwrt-afi-aln-r-patch` | Commit `1e61b1e6`, release `beta-2` = `r37154-726c639509` with initramfs, factory.ubi, sysupgrade.bin, sha256sums and profiles.json. |
+| Clean test branch | `DSGM-GMSD/openwrt`, branch `qualcommax-ipq807x-amplifi-alien` | Commit `37ddd51` from current `openwrt/main` (kernel `6.18.68`). Tested on hardware on 2026-12-20 with the BDF from #88 injected for the test. |
 
 ## 2. Verified facts that make upstream support realistic
 
@@ -25,7 +26,16 @@ State as of 2026-12-19.
   volumes and `ubirename` is enough. Stock stays in flash as `kernel_stock` /
   `rootfs_stock`.
 - The display, touch, LED ring and speed test can run from user space
-  (`alien-screen` daemon), outside the base support.
+  (`alien-screen` daemon), outside the base support. On 2026-12-20 the clock and
+  live UI fields updated on hardware and the service started cleanly after a
+  reboot.
+- A clean branch from `openwrt/main` (commit `37ddd51`, kernel `6.18.68`) was
+  built and tested on hardware on 2026-12-20 with the BDF from #88 injected for
+  the test. LAN/WAN, Wi-Fi, fan, the screen daemon and the reset button worked.
+  A 10 s reset press erased the configuration and rebooted with default config.
+- The PR #21712 comment with the clean-branch tests and open items was
+  published on 2026-12-20:
+  <https://github.com/openwrt/openwrt/pull/21712#issuecomment-7885077911>.
 - `platform.sh` in the fork already uses `CI_UBIPART="ubi"` with
   `nand_do_upgrade`, and `02_network` already maps the ports.
 
@@ -81,6 +91,11 @@ These must be fixed before a clean upstream PR:
    - `11-ath11k-caldata` entry.
    - `uboot-envtools` entry.
    - `platform.sh` (`CI_UBIPART="ubi"`, `nand_do_upgrade`).
+
+   The clean branch in the fork (`37ddd51`, 2026-12-20) contains these fixes and
+   was tested on hardware with the BDF injected. Wait for a reply to the
+   2026-12-20 comment on #21712 until early January 2027; if there is no reply,
+   open a separate clean PR after resolving or refreshing BDF #88.
 2. **Get BDF #88 merged or refreshed** in `firmware_qca-wireless`.
 3. **Test a real `sysupgrade`** from OpenWrt, including a config-keeping
    upgrade and a `-n` upgrade, and test rollback to stock. Config-keeping

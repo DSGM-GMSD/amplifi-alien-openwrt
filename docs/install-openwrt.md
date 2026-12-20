@@ -244,11 +244,13 @@ intact.
 > fan script and init from `extras/` if you want the stock LM63 curve.
 >
 > Packages installed in the overlay are lost too. In the tested unit that
-> removed `kmod-usb-acm` (screen `/dev/ttyACM0`), `coreutils-stty` and
-> `speedtest-go`; beta-2 does not include `kmod-usb-acm` or `stty`, so the
-> screen showed "No ip address" (the daemon got `Failed to parse JSON message`)
-> until the module, `coreutils-stty` and `speedtest-go` were reinstalled. Keep a
-> list of extra packages and reinstall them after an upgrade.
+> removed `kmod-usb-acm` (screen `/dev/ttyACM0`), `stty` and `speedtest-go`;
+> beta-2 does not include `kmod-usb-acm` or `stty`, so the screen showed
+> "No ip address" (the daemon got `Failed to parse JSON message`) until the
+> module and extras were reinstalled. On 2026-12-20 `coreutils-stty` was no
+> longer in the snapshot feed; `extras/install-extras.sh` reinstalls
+> `alien-screen`, `lua` and the bundled `alien-stty` helper. Keep a list of
+> extra packages and reinstall them after an upgrade.
 
 After the reboot, connect to a LAN port and use `ssh root@192.168.1.1` with an
 empty password; set a password with `passwd` at once.
@@ -259,6 +261,11 @@ The OpenWrt failsafe can be entered with `f` + Enter on the serial console
 during preinit (verified). The reset button is mapped to `KEY_RESTART` and runs
 the same preinit code; that route was not tested. In failsafe the router is at
 `192.168.1.1` and does not touch NAND.
+
+On the clean test build (2026-12-20), holding reset for 10 s while OpenWrt was
+running erased the configuration and rebooted into OpenWrt with defaults
+(`/etc/rc.button/reset` runs `factoryreset -y` after a long press). This is the
+factory reset action, not a failsafe test.
 
 ### B6. Recovery (both paths)
 

@@ -7,7 +7,8 @@ Repository: <https://github.com/DSGM-GMSD/amplifi-alien-openwrt>
 ---
 
 Progress update on the AmpliFi Alien `AFi-ALN-R` (IPQ8074A) with the community
-OpenWrt snapshot `r37154-726c639509` (kernel 6.18.55):
+OpenWrt snapshot `r37154-726c639509` (kernel 6.18.55) and a clean test branch
+from current `openwrt/main` (kernel 6.18.68):
 
 **Worked on real hardware (one `AFi-ALN-R`, stock 4.0.8):**
 
@@ -18,9 +19,14 @@ OpenWrt snapshot `r37154-726c639509` (kernel 6.18.55):
 - Screen, touch, LED ring and speed test through a user-space daemon
   (`alien-screen`, Lua over `/dev/ttyACM0`, JSON lines). It is not part of the
   image, but it works and brings back the clock, clients, experience score and
-  the speed test button. Beta-2 does not include `kmod-usb-acm` or `stty`, so
-  install `kmod-usb-acm` and `coreutils-stty` for `/dev/ttyACM0` and raw 115200
-  serial.
+  the speed test button. The 2026-12-20 snapshot lacks `coreutils-stty`, so the
+  extras bundle a small static `stty` helper and an `install-extras.sh` script;
+  `lua` and `kmod-usb-acm` are installed with `apk`.
+- Reset button: a 10 s press runs factory reset and reboots into default
+  OpenWrt (clean test branch).
+- A clean test branch from current `openwrt/main` (commit `37ddd51`, kernel
+  `6.18.68`) built with the BDF from PR #88 injected for the test. LAN/WAN,
+  Wi-Fi, fan, live screen data after reboot and the reset button worked.
 - 5 GHz finding: with country `MX`, channels 36-144 are limited to 24 dBm and
   channels 149-177 allow 30 dBm. Moving the ath11k 5 GHz AP to channel 149
   (HE80) raised it to 29 dBm and clearly improved the link.
@@ -41,8 +47,8 @@ OpenWrt snapshot `r37154-726c639509` (kernel 6.18.55):
 
 - Reflashing beta-2 over itself from running OpenWrt with config kept worked:
   `/etc/config` files and the root password were preserved and the router
-  booted. `sysupgrade` recreates the overlay, so reinstall packages
-  (`kmod-usb-acm`, `coreutils-stty`, `speedtest-go`) and extras after an upgrade.
+  booted. `sysupgrade` recreates the overlay, so reinstall `kmod-usb-acm`,
+  `speedtest-go` and the extras (`extras/install-extras.sh`) after an upgrade.
 - `ubirename` rollback booted stock 4.0.8, and the inverse command returned to
   OpenWrt with the overlay intact.
 
@@ -58,8 +64,8 @@ protocol, the reference daemon, and a list of defects left in the current fork
 patch set (DTS pinmux, `uboot-envtools` erase size, caldata syntax, non-upstream
 packages in `DEVICE_PACKAGES`).
 
-**Help wanted:** a clean upstream PR from current `main` is the next step.
-Testers with other units (4.0.6/4.0.8, US/EU), reviews of the DTS, and
-`sysupgrade -n` tests with backups would help a lot. BDF PR
+**Help wanted:** testers with other units (4.0.6/4.0.8, US/EU), reviews of
+the DTS, and `sysupgrade -n` tests with backups would help a lot. BDF PR
 <https://github.com/openwrt/firmware_qca-wireless/pull/88> also needs a
-refresh.
+refresh. The clean branch is in the fork; a separate clean PR will follow if
+#21712 gets no response.

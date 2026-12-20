@@ -16,6 +16,11 @@ and what is still missing upstream.
 Tested on one `AFi-ALN-R` (2026-12-16 to 2026-12-20) with the community
 OpenWrt image `SNAPSHOT r37154-726c639509`, kernel `6.18.55` (beta-2):
 
+Also tested on 2026-12-20: a clean test build from `openwrt/main` (commit
+`37ddd51`, kernel `6.18.68`, branch `qualcommax-ipq807x-amplifi-alien` in the
+fork) with the BDF from PR #88 injected for the test. LAN/WAN, Wi-Fi, fan,
+reset button and the screen daemon worked.
+
 | Area | Result | Notes |
 |---|---|---|
 | Boot from NAND | Works | Persistent rootfs + overlay (`rootfs_data`) |
@@ -25,11 +30,12 @@ OpenWrt image `SNAPSHOT r37154-726c639509`, kernel `6.18.55` (beta-2):
 | Wi-Fi 5 (QCA9984) | Works | Third radio (`ath10k-ct`, VHT80); disabled by default |
 | Fan (LM63) | Works | `alien-fan` service, LM63 hardware table with the stock curve (off below 58 C, PWM 31-255 from 58 to 85 C) |
 | Failsafe | Works | `f` key on the serial console; reset button uses the same code |
-| Screen + touch + LED ring | Works (community daemon) | Not in beta-2; needs `kmod-usb-acm`, `coreutils-stty` plus the daemon in `extras/`; see `docs/display-led-extras.md` |
+| Reset button | Works | 10 s press runs factory reset and reboots with default config (clean test build, 2026-12-20) |
+| Screen + touch + LED ring | Works (community daemon) | Not in the image; clock and live fields verified on hardware 2026-12-20 and across reboot. Needs `kmod-usb-acm`, `lua` plus the daemon and `stty` helper in `extras/`; see `docs/display-led-extras.md` |
 | Speed test on screen | Works (community daemon) | Uses `speedtest-go`; needs Internet |
 | Root on stock 4.0.8 without UART | Works | Separate project, once tested |
 | Persistent install without UART | Works | New UBI volumes + `ubirename` (see install guide, path A) |
-| `sysupgrade` from OpenWrt | Works (same build, config kept) | Reflashed beta-2 over beta-2 on hardware; config and root password kept. Overlay is recreated: reinstall extras and packages. `-n` not tested |
+| `sysupgrade` from OpenWrt | Works (same build, config kept) | Reflashed beta-2 over beta-2 on hardware; config and root password kept. Overlay is recreated: reinstall extras and packages with `extras/install-extras.sh`. `-n` not tested |
 | Screen UI after stock boot | Works | The LCM can keep a stock notification or DFS page; the daemon clears `notification` and the docs include the GPIO reset for the LCM module |
 | Rollback by `ubirename` | Works | Tested to stock 4.0.8 and back to OpenWrt with config and overlay intact |
 | Recovery mode SSH | Works if `prst` keeps the `SSH` flag | Reset clears `cfg`/`cfg2` |
@@ -67,8 +73,9 @@ router.
   LED ring, touch, speed test, fan and other extras.
 - [docs/upstream-status.md](docs/upstream-status.md): open PRs, known defects
   in the current patch set, and the plan for upstream support.
-- [extras/](extras/): reference `alien-screen` Lua daemon and init script
-  (experimental, outside the OpenWrt image).
+- [extras/](extras/): reference `alien-screen` Lua daemon, init script, minimal
+  `stty` helper and `install-extras.sh` (experimental, outside the OpenWrt
+  image).
 - [outreach/forum-post.md](outreach/forum-post.md): short update text for the
   OpenWrt forum thread.
 
