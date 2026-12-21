@@ -11,11 +11,11 @@
     "name": "Community test build 2026-12-20",
     "version": "OpenWrt SNAPSHOT r0-0709b2a",
     "kernel": "6.18.68",
-    "notes": "Community test build with the ath11k BDF from openwrt/firmware_qca-wireless#88. Includes nlbwmon and https-dns-proxy in the image. Not an official OpenWrt release.",
+    "notes": "Community test build with the ath11k BDF from openwrt/firmware_qca-wireless#88. Includes nlbwmon, https-dns-proxy and luci-mod-dashboard in the image. Not an official OpenWrt release.",
     "asset": "openwrt-qualcommax-ipq807x-ubiquiti_afi-aln-r-squashfs-sysupgrade.bin",
     "url": null,
-    "sha256": "7f6a5e91ab88966f8c7e0be3d009b8abb5c103006618bde9f09216c0cbc25d23",
-    "size": 16189712,
+    "sha256": "c5396d7aad93ede979c51343aa99d71f1d62f3556c69e236e7c731259249cdd2",
+    "size": 16220432,
     "members": {
       "kernel": {
         "name": "sysupgrade-ubiquiti_afi-aln-r/kernel",
@@ -24,8 +24,8 @@
       },
       "root": {
         "name": "sysupgrade-ubiquiti_afi-aln-r/root",
-        "size": 10341376,
-        "sha256": "b6948c1aa432557f0ab84525261c3b0d4fdf33443b990944c9abd17004b1a4b0"
+        "size": 10372096,
+        "sha256": "4d6ff4ed04f24f1d9e819c0f362860e18a8736cf2ab446ce8e30e1a75c4276a8"
       }
     }
   },
@@ -46,7 +46,7 @@
       "label": "LuCI web interface",
       "description": "Web UI with the dashboard page. Uses the luci and packages feeds.",
       "packages": ["luci", "luci-mod-dashboard"],
-      "in_image": ["luci"],
+      "in_image": ["luci", "luci-mod-dashboard"],
       "default": true,
       "installable": true
     },
