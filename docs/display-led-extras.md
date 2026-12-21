@@ -91,6 +91,12 @@ These files are experimental and come without warranty.
 - Fan RPM from the LM63 `fan1_input` sysfs attribute.
 - LED ring brightness: 6-bit value shifted out bit by bit to GPIO 532 (data)
   with GPIO 531 (clock) and latched with GPIO 530, using `/sys/class/gpio`.
+  The daemon saves each slider value in `/etc/config/alien-screen`
+  (`option led 'N'`, 0-100) and applies it at startup; without that file it
+  starts at 0. The package installs `/lib/upgrade/keep.d/alien-screen` so
+  `sysupgrade` keeps the file. The screen keeps its own slider value, so
+  after the first install move the slider once if the LED and the screen
+  show different levels.
 - Speed test: runs `speedtest-go --json --no-upload`, then
   `--no-download -s <server id>`, parses the JSON, and sends progress and
   the final download/upload bit/s, ping and server name/location.

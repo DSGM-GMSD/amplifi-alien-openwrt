@@ -5,7 +5,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=alien-stty
-PKG_VERSION:=2026.12.20
+PKG_VERSION:=2026.12.21
 PKG_RELEASE:=1
 
 PKG_LICENSE:=MIT

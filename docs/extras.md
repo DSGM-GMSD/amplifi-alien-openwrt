@@ -34,7 +34,7 @@ when the user selects `usteer` or needs those features, and remove
 ## Prebuilt packages (release)
 
 The four `.apk` files are attached to the GitHub release
-`extras-2026.12.20`, with a `sha256sums` file. To install or reinstall the
+`extras-2026.12.21`, with a `sha256sums` file. To install or reinstall the
 extras on the router from a machine with SSH access and Internet:
 
 ```sh
@@ -62,7 +62,7 @@ The `feed/` directory is an OpenWrt feed with these packages:
 | Package | Contents | Depends |
 |---|---|---|
 | `alien-stty` | `/usr/sbin/alien-stty` (compiled C helper) | `libc` |
-| `alien-screen` | `/usr/sbin/alien-screen`, `/etc/init.d/alien-screen` | `lua`, `kmod-usb-acm`, `alien-stty` |
+| `alien-screen` | `/usr/sbin/alien-screen`, `/etc/init.d/alien-screen`, `/lib/upgrade/keep.d/alien-screen` | `lua`, `kmod-usb-acm`, `alien-stty` |
 | `alien-fan` | `/usr/sbin/alien-fan`, `/etc/init.d/alien-fan` | `kmod-hwmon-lm63` |
 | `amplifi-alien-extras` | Meta package: screen and fan | `alien-screen`, `alien-fan` |
 

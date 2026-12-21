@@ -78,8 +78,14 @@ local function led_init()
   gpio_write(LED_DATA, 0)
 end
 
+local LED_CONF = "/etc/config/alien-screen"
+
+local function clamp_led(level)
+  return math.max(0, math.min(100, math.floor(tonumber(level) or 0)))
+end
+
 local function led_set_level(level)
-  level = math.max(0, math.min(100, math.floor(tonumber(level) or 0)))
+  level = clamp_led(level)
   local byte = math.floor(level * 63 / 100 + 0.5)
   gpio_write(LED_LATCH, 0)
   for b = 7, 0, -1 do
@@ -93,12 +99,32 @@ local function led_set_level(level)
   if DEBUG then log("LED brightness %d -> 0x%02x", level, byte) end
 end
 
+local function load_led_level()
+  local s = readfile(LED_CONF) or ""
+  local v = tonumber(s:match("option%s+led%s+['\"]?(%d+)"))
+  if v then return clamp_led(v) end
+  return nil
+end
+
+local function save_led_level(level)
+  local tmp = LED_CONF .. ".tmp"
+  local f = io.open(tmp, "w")
+  if not f then return false end
+  f:write("config alien-screen 'settings'\n\toption led '", clamp_led(level), "'\n")
+  f:close()
+  return os.rename(tmp, LED_CONF) and true or false
+end
+
+local led_saved = nil
+local led_pending = nil
 local speedtest_start
 
 local function handle_event(line)
   local v = tonumber(line:match('"brightness%.led"%s*:%s*(%d+)'))
   if v then
+    v = clamp_led(v)
     led_set_level(v)
+    if v ~= led_saved then led_pending = v end
     return true
   end
   if line:match('"test"%s*:%s*"internet%.speed"') then
@@ -391,7 +417,10 @@ local function send(payload)
 end
 
 led_init()
-log("started on %s", DEV)
+led_saved = load_led_level() or 0
+led_pending = nil
+led_set_level(led_saved)
+log("started on %s (LED level %d)", DEV, led_saved)
 
 local ST_OUT = "/tmp/alien-speedtest.json"
 local ST_RC = "/tmp/alien-speedtest.rc"
@@ -629,5 +658,10 @@ while true do
       if DEBUG then log("RX %s", r) end
       handle_event(r)
     end
+  end
+
+  if led_pending and led_pending ~= led_saved then
+    if save_led_level(led_pending) then led_saved = led_pending end
+    led_pending = nil
   end
 end

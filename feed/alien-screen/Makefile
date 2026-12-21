@@ -5,7 +5,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=alien-screen
-PKG_VERSION:=2026.12.20
+PKG_VERSION:=2026.12.21
 PKG_RELEASE:=1
 
 PKG_LICENSE:=MIT
@@ -30,9 +30,10 @@ define Build/Compile
 endef
 
 define Package/alien-screen/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/lib/upgrade/keep.d
 	$(INSTALL_BIN) ./files/alien-screen.lua $(1)/usr/sbin/alien-screen
 	$(INSTALL_BIN) ./files/alien-screen.init $(1)/etc/init.d/alien-screen
+	echo "/etc/config/alien-screen" > $(1)/lib/upgrade/keep.d/alien-screen
 endef
 
 define Package/alien-screen/postinst
