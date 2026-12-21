@@ -30,6 +30,7 @@ These files are experimental and come without warranty.
 
 ```json
 {"id":1002,"ui":{"state":"ready","notification":"","speedtest":true,"timeFormat":"24h",
+ "version":"r0-0709b2a",
  "uptime":3600,"throughput.tx":0,"throughput.rx":0,
  "clients.ethernet":1,"clients.wireless":2,
  "ip.lan":"192.168.1.1","ip.wan":"203.0.113.5","ipv6":"disabled",
@@ -76,7 +77,11 @@ These files are experimental and come without warranty.
 
 ## 2. What the daemon shows
 
-- Clock, uptime, LAN IP, WAN IP, IPv6 state, CPU and RAM usage.
+- Clock, uptime, firmware version (`ui.version`), LAN IP, WAN IP, IPv6 state,
+  CPU and RAM usage. Stock `uictld` reads the version from
+  `/etc/openwrt_version` and sends it in the same field; on OpenWrt that file
+  holds the build revision (for example `r0-0709b2a`). Without it the screen
+  shows `-`.
 - WAN throughput in bit/s, measured from `/proc/net/dev` deltas each second.
 - Connected clients: wired (bridge FDB on `lan1`-`lan4`) and wireless
   (`iw dev <if> station dump`), with DHCP hostname from `/tmp/dhcp.leases` or

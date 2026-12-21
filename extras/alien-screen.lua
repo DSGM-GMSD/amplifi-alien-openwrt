@@ -151,6 +151,15 @@ local function ram_usage()
   return math.floor((mt - ma) * 100 / mt + 0.5)
 end
 
+local function fw_version()
+  local v = trim(readfile("/etc/openwrt_version") or "")
+  if v ~= "" then return v end
+  local rel = readfile("/etc/os-release") or ""
+  local pretty = rel:match('PRETTY_NAME="([^"]+)"')
+  if pretty and pretty ~= "" then return pretty end
+  return "OpenWrt"
+end
+
 local fan_path = nil
 local function fan_rpm()
   if not fan_path then
@@ -517,6 +526,7 @@ local function update_experience_history(v)
 end
 
 local iter = 0
+local fw_ver = fw_version()
 local wdev = nil
 local prev_cpu_total, prev_cpu_idle = nil, nil
 local prev_rx, prev_tx, prev_t = nil, nil, nil
@@ -583,6 +593,7 @@ while true do
     '"notification":"%s",' ..
     '"speedtest":true,' ..
     '"timeFormat":"24h",' ..
+    '"version":"%s",' ..
     '"uptime":%d,' ..
     '"throughput.tx":%d,' ..
     '"throughput.rx":%d,' ..
@@ -596,7 +607,7 @@ while true do
     '"experience":%d,' ..
     '"experience.history":[%s],' ..
     '"fan.rpm":%d',
-    notification, up, thr_tx, thr_rx, eth, wifi, lan_ip, wan_ip, ipv6, cpu, ram_usage(), experience,
+    notification, jesc(fw_ver), up, thr_tx, thr_rx, eth, wifi, lan_ip, wan_ip, ipv6, cpu, ram_usage(), experience,
     table.concat(exp_history, ","), fan_rpm()
   )
   local clients_part = clients_json(client_list)

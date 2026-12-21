@@ -11,21 +11,21 @@
     "name": "Community test build 2026-12-20",
     "version": "OpenWrt SNAPSHOT r0-0709b2a",
     "kernel": "6.18.68",
-    "notes": "Community test build with the ath11k BDF from openwrt/firmware_qca-wireless#88. Not an official OpenWrt release.",
+    "notes": "Community test build with the ath11k BDF from openwrt/firmware_qca-wireless#88. Includes nlbwmon and https-dns-proxy in the image. Not an official OpenWrt release.",
     "asset": "openwrt-qualcommax-ipq807x-ubiquiti_afi-aln-r-squashfs-sysupgrade.bin",
     "url": null,
-    "sha256": "8d59069f368f4fdac2aaf3ba5a5966949030778e7d66e3f270f0814a498721ea",
-    "size": 15728912,
+    "sha256": "7f6a5e91ab88966f8c7e0be3d009b8abb5c103006618bde9f09216c0cbc25d23",
+    "size": 16189712,
     "members": {
       "kernel": {
         "name": "sysupgrade-ubiquiti_afi-aln-r/kernel",
-        "size": 5843028,
-        "sha256": "a8bbcb9b541f90aef544230e8f5a2ecbbda18e6f44cf192a173fa5e2d40e425e"
+        "size": 5843032,
+        "sha256": "0f52532677477758fa1eee5d3c23f953719bc29100f4fb8ebef71f7adab4f152"
       },
       "root": {
         "name": "sysupgrade-ubiquiti_afi-aln-r/root",
-        "size": 9881600,
-        "sha256": "fe787d0a1c1a5ebf3470abed6c42bb610d93092554c135fa0c79f8d7a59f8680"
+        "size": 10341376,
+        "sha256": "b6948c1aa432557f0ab84525261c3b0d4fdf33443b990944c9abd17004b1a4b0"
       }
     }
   },
@@ -97,7 +97,7 @@
       "label": "DNS over HTTPS",
       "description": "Encrypts DNS queries with https-dns-proxy and LuCI. Needs Internet access.",
       "packages": ["https-dns-proxy", "luci-app-https-dns-proxy"],
-      "in_image": [],
+      "in_image": ["https-dns-proxy", "luci-app-https-dns-proxy"],
       "installable": true
     },
     {
