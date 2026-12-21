@@ -89,14 +89,13 @@ wifi reload
 
 ## 6. WPA3 (SAE)
 
-State as of 2026-12-21: **verified on both ath11k radios**. The test ran on
-the clean build (kernel `6.18.68`) with `wpad-mbedtls 2026.12.03~96e58eab-r5`,
-the package installed by the `usteer` extra. WPA3-Personal is a hostapd
-feature, not a separate extra. The default `wpad-basic-mbedtls` comes from the
-same wpad source and also includes `sae`, `sae-mixed` and PMF (802.11w), but
-it was not re-tested after switching back to that package. The `ath11k` driver
-supports WPA3 in AP mode, and the router uses the standard ath11k firmware
-`WLAN.HK.2.9.0.1-02146`.
+State as of 2026-12-21: **verified on both ath11k radios**, with both the
+default `wpad-basic-mbedtls 2026.12.03~96e58eab-r4` and
+`wpad-mbedtls 2026.12.03~96e58eab-r5` (the package installed by the `usteer`
+extra), on the clean build (kernel `6.18.68`). WPA3-Personal is a hostapd
+feature, not a separate extra. Both packages include `sae`, `sae-mixed` and
+PMF (802.11w). The `ath11k` driver supports WPA3 in AP mode, and the router
+uses the standard ath11k firmware `WLAN.HK.2.9.0.1-02146`.
 
 Test results:
 
@@ -108,9 +107,14 @@ Test results:
     reboot, the phone reconnected automatically, again with `auth_alg=sae`
     and MFP enabled.
   - No ath11k firmware errors in `logread` during the tests.
+- Default `wpad-basic-mbedtls 2026.12.03~96e58eab-r4` (installed from the
+  snapshot feed for the test): pure WPA3 connected with `auth_alg=sae`, MFP
+  enabled, 4-way handshake and Internet access on the 5 GHz test BSS and on
+  the 2.4 GHz AP. Mixed mode was not repeated with this package.
 - Mixed WPA2/WPA3 (`encryption='sae-mixed'`, `ieee80211w='1'`) on the 5 GHz
-  test BSS: the phone connected with `auth_alg=sae` and MFP enabled. WPA2-only
-  fallback was not tested because no WPA2-only client was available.
+  test BSS with `wpad-mbedtls`: the phone connected with `auth_alg=sae` and
+  MFP enabled. WPA2-only fallback was not tested because no WPA2-only client
+  was available.
 - Not tested: QCA9984 (`radio0`, `ath10k-ct`), a full power-off for one minute
   (only a warm reboot), and Windows/Linux clients.
 
@@ -140,6 +144,14 @@ Notes:
 - WPA3 on the ath11k radios needs no DTS change and no extra package in
   `DEVICE_PACKAGES`. A failure caused by firmware or the BDF goes to
   `firmware_qca-wireless#88` or the device PR.
+- Do not combine `wpad-basic-mbedtls` with `ieee80211k=1` or
+  `bss_transition=1`. Those options come from the `usteer` extra, which also
+  switches the image to `wpad-mbedtls`. With `wpad-basic-mbedtls`, hostapd
+  rejects `bss_transition` (`unknown configuration item 'bss_transition'`)
+  and fails to start the AP (`hostapd.add_iface failed`). A default image has
+  neither `usteer` nor those options, so WPA3 works out of the box. If you go
+  back from `wpad-mbedtls` to `wpad-basic-mbedtls`, remove both options from
+  the APs or keep `wpad-mbedtls`.
 - SSH or LuCI is enough for these tests; UART is not needed. If the router
   hangs or reboots without a shell, keep a `logread -f` capture running to see
   the last lines before a reset.

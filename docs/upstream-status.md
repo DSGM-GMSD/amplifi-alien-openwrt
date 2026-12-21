@@ -120,15 +120,20 @@ These must be fixed before a clean upstream PR:
    `luci-app-usteer` (this one switches `wpad-basic-mbedtls` to
    `wpad-mbedtls`) are unchecked.
 8. **WPA3-SAE tests** on the ath11k radios: verified on hardware on
-   2026-12-21 with `wpad-mbedtls 2026.12.03~96e58eab-r5` (the package that
-   the `usteer` extra installs) on the clean build (kernel `6.18.68`). Pure
-   WPA3 (`sae`, `ieee80211w=2`) connected with `auth_alg=sae` and MFP on both
+   2026-12-21 with both `wpad-mbedtls 2026.12.03~96e58eab-r5` (the package
+   that the `usteer` extra installs) and the default
+   `wpad-basic-mbedtls 2026.12.03~96e58eab-r4`, on the clean build (kernel
+   `6.18.68`). Pure WPA3 (`sae`, `ieee80211w=2`) connected with
+   `auth_alg=sae`, MFP, the 4-way handshake and Internet access on both
    `radio1` (5 GHz) and `radio2` (2.4 GHz), and the phone reconnected by
-   itself after a reboot. Mixed mode (`sae-mixed`, `ieee80211w=1`) connected
-   with SAE on 5 GHz; WPA2-only fallback, QCA9984 (`radio0`) and a cold boot
-   were not tested. No ath11k firmware or BDF errors appeared. Details are in
-   `network-wifi.md` section 6. The default `wpad-basic-mbedtls` was not
-   re-tested with WPA3.
+   itself after a reboot (tested with `wpad-mbedtls`). Mixed mode
+   (`sae-mixed`, `ieee80211w=1`) connected with SAE on 5 GHz (tested with
+   `wpad-mbedtls`); WPA2-only fallback, QCA9984 (`radio0`), a cold boot and
+   mixed mode with `wpad-basic-mbedtls` were not tested. No ath11k firmware
+   or BDF errors appeared. Note: with `wpad-basic-mbedtls`, the APs do not
+   start if `ieee80211k=1` or `bss_transition=1` is set (hostapd reports
+   `unknown configuration item 'bss_transition'`); those options come from
+   the `usteer` extra. Details are in `network-wifi.md` section 6.
 
 ## 5. How to help
 
