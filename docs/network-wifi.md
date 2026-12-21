@@ -89,14 +89,30 @@ wifi reload
 
 ## 6. WPA3 (SAE)
 
-State as of 2026-12-20: **not tested yet** on the Alien. WPA3-Personal is a
-hostapd feature, not a separate extra. The default `wpad-basic-mbedtls`
-already includes `sae`, `sae-mixed` and PMF (802.11w). The `ath11k` driver
+State as of 2026-12-21: **verified on both ath11k radios**. The test ran on
+the clean build (kernel `6.18.68`) with `wpad-mbedtls 2026.12.03~96e58eab-r5`,
+the package installed by the `usteer` extra. WPA3-Personal is a hostapd
+feature, not a separate extra. The default `wpad-basic-mbedtls` comes from the
+same wpad source and also includes `sae`, `sae-mixed` and PMF (802.11w), but
+it was not re-tested after switching back to that package. The `ath11k` driver
 supports WPA3 in AP mode, and the router uses the standard ath11k firmware
 `WLAN.HK.2.9.0.1-02146`.
 
-Test on the ath11k radios (`radio1` 5 GHz, `radio2` 2.4 GHz). Keep the QCA9984
-(`radio0`, `ath10k-ct`) as a separate test.
+Test results:
+
+- Pure WPA3 (`encryption='sae'`, `ieee80211w='2'`):
+  - 5 GHz (`radio1`, test BSS `phy1-ap1`, channel 149, HE40): a Pixel 4a
+    connected with `auth_alg=sae`, MFP enabled and the 4-way handshake
+    completed. Traffic passed and the phone had Internet access.
+  - 2.4 GHz (`radio2`, AP `phy2-ap0`, channel 11, HE20): same result. After a
+    reboot, the phone reconnected automatically, again with `auth_alg=sae`
+    and MFP enabled.
+  - No ath11k firmware errors in `logread` during the tests.
+- Mixed WPA2/WPA3 (`encryption='sae-mixed'`, `ieee80211w='1'`) on the 5 GHz
+  test BSS: the phone connected with `auth_alg=sae` and MFP enabled. WPA2-only
+  fallback was not tested because no WPA2-only client was available.
+- Not tested: QCA9984 (`radio0`, `ath10k-ct`), a full power-off for one minute
+  (only a warm reboot), and Windows/Linux clients.
 
 Pure WPA3-Personal:
 
@@ -112,21 +128,18 @@ WPA2/WPA3 mixed mode: use `encryption='sae-mixed'` and `ieee80211w='1'`.
 OpenWrt defaults `sae_pwe` to `2` (H2E and HnP) outside 6 GHz. These options
 are also in LuCI under Network -> Wireless -> Edit -> Wireless Security.
 
-Test checklist:
+Notes:
 
-- Check that the AP starts: `iw dev`, `logread | grep -iE 'sae|hostapd|ath11k'`.
-- Connect a phone and a computer (Linux with `wpa_supplicant` or Windows).
-  Check `iw dev <if> station dump` and that traffic passes.
-- Test both radios, one SSID first. The firmware `WLAN.HK.2.9.0.1-02146` has
-  a known crash on IPQ8074 with two BSSes on one 2.4 GHz radio plus a client
-  that fails peer creation (`openwrt/openwrt#24864`).
-- Reboot, then power off for a minute and check that the client reconnects.
-- SSH or LuCI is enough for these tests; UART is not needed. Use UART only if
-  the router hangs or reboots without a shell. Without UART, keep a
-  `logread -f` capture running to see the last lines before a reset.
-
-If tests pass, WPA3 goes in the base support as a verified feature and is
-recorded in this file. It needs no DTS change and no extra package in
-`DEVICE_PACKAGES`. If it fails because of firmware or the BDF, that goes to
-`firmware_qca-wireless#88` or the device PR. If it needs `wpad-mbedtls`,
-that stays an optional package (see `extras.md`).
+- Use one SSID per radio first. The firmware `WLAN.HK.2.9.0.1-02146` has a
+  known crash on IPQ8074 with two BSSes on one 2.4 GHz radio plus a client
+  that fails peer creation (`openwrt/openwrt#24864`). For that reason the
+  2.4 GHz test changed the existing AP temporarily.
+- During the tests, check `iw dev <if> station dump` (`authorized`, `MFP`,
+  traffic counters), `logread | grep -iE 'sae|hostapd|ath11k'`, and that
+  traffic passes from the client.
+- WPA3 on the ath11k radios needs no DTS change and no extra package in
+  `DEVICE_PACKAGES`. A failure caused by firmware or the BDF goes to
+  `firmware_qca-wireless#88` or the device PR.
+- SSH or LuCI is enough for these tests; UART is not needed. If the router
+  hangs or reboots without a shell, keep a `logread -f` capture running to see
+  the last lines before a reset.
