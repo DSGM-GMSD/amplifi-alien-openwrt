@@ -28,6 +28,7 @@ const drafts = {
   backup_path: "",
   extras: null,
   temp_unit: "c",
+  day_brightness: 100,
   night_mode: false,
   night_start: "23:00",
   night_end: "07:00",
@@ -186,6 +187,8 @@ function applyState(next, force = false) {
     drafts.pc_ip = S.connection.pc_ip || drafts.pc_ip;
     const st = S.setup || {};
     drafts.temp_unit = st.temp_unit === "f" ? "f" : "c";
+    const dayBrightness = Number(st.day_brightness);
+    drafts.day_brightness = Number.isFinite(dayBrightness) ? Math.max(0, Math.min(100, Math.round(dayBrightness))) : 100;
     drafts.night_mode = st.night_mode === true;
     drafts.night_start = st.night_start || "23:00";
     drafts.night_end = st.night_end || "07:00";
@@ -613,6 +616,7 @@ function renderRoot() {
     <div class="panel">
       <h2>Requirements on this computer</h2>
       ${depList}
+      ${!S.demo && S.meta.platform === "Windows" ? `<div class="callout info"><strong>Windows may ask for permission.</strong> If a security or firewall window appears for iperf3, choose Allow (or More info, then Run anyway). The root step needs iperf3 to read files from the router.</div>` : ""}
       <p class="helper">The router admin password from Connect is used. The computer LAN IP is ${esc(S.connection.pc_ip || drafts.pc_ip)}; change it on Connect if needed.</p>
       <label class="check-line" for="consent">
         <input id="consent" type="checkbox" data-draft="consent" ${drafts.consent ? "checked" : ""} ${S.busy ? "disabled" : ""}>
@@ -738,6 +742,7 @@ function timeZoneSelect(selected) {
 function screenSettingsFields() {
   const unit = drafts.temp_unit === "f" ? "f" : "c";
   const night = drafts.night_mode === true;
+  const dayBrightness = drafts.day_brightness === "" || drafts.day_brightness == null ? 100 : drafts.day_brightness;
   return `
     <div class="field-row">
       <div class="field">
@@ -753,6 +758,11 @@ function screenSettingsFields() {
       </div>
     </div>
     <p class="helper">The installer sets the router time zone after the reboot. The screen clock uses it. The temperature unit applies to the screen extras.</p>
+    <div class="field mt-14">
+      <label class="label" for="day-brightness">Screen brightness outside night hours (%)</label>
+      <input class="input" id="day-brightness" type="number" min="0" max="100" step="1" data-draft="day_brightness" value="${esc(dayBrightness)}" ${S.busy ? "disabled" : ""}>
+      <p class="helper">0 turns the backlight off and 100 is the maximum. Night hours always use 0. You can also change this value with the brightness slider on the screen.</p>
+    </div>
     <label class="check-line mt-14" for="night-mode">
       <input id="night-mode" type="checkbox" data-draft="night_mode" ${night ? "checked" : ""} ${S.busy ? "disabled" : ""}>
       <span>Turn off the screen at night</span>
@@ -826,6 +836,7 @@ function detectCountry() {
 
 function resetSetupDrafts() {
   drafts.temp_unit = "c";
+  drafts.day_brightness = 100;
   drafts.night_mode = false;
   drafts.night_start = "23:00";
   drafts.night_end = "07:00";
@@ -853,6 +864,7 @@ function setupSummary() {
   if (!st.saved) return "Not saved yet";
   const items = [];
   items.push(`Screen: ${st.temp_unit === "f" ? "Fahrenheit" : "Celsius"}`);
+  items.push(`Day brightness: ${st.day_brightness == null ? 100 : st.day_brightness}%`);
   if (st.night_mode) items.push(`Screen off at night: ${st.night_start || "23:00"} to ${st.night_end || "07:00"}`);
   items.push(`Time zone: ${st.timezone || "router default"}`);
   items.push("Root password: set");
@@ -1234,6 +1246,14 @@ workspace.addEventListener("click", async (event) => {
     return;
   }
   if (action === "setup-save") {
+    const brightnessRaw = String(drafts.day_brightness ?? "").trim();
+    const dayBrightness = Number(brightnessRaw === "" ? 100 : brightnessRaw);
+    if (!Number.isInteger(dayBrightness) || dayBrightness < 0 || dayBrightness > 100) {
+      actionError = "Day screen brightness must be a whole number from 0 to 100";
+      renderWorkspace();
+      showToast(actionError);
+      return;
+    }
     if (drafts.night_mode) {
       const timeRe = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
       const start = String(drafts.night_start || "").trim();
@@ -1267,6 +1287,7 @@ workspace.addEventListener("click", async (event) => {
     }
     await runAction("/api/setup", {
       temp_unit: drafts.temp_unit,
+      day_brightness: dayBrightness,
       night_mode: Boolean(drafts.night_mode),
       night_start: drafts.night_start,
       night_end: drafts.night_end,

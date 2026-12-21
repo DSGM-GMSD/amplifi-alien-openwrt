@@ -92,6 +92,7 @@ class InstallerEngine:
         return {
             "saved": False,
             "temp_unit": "c",
+            "day_brightness": 100,
             "night_mode": False,
             "night_start": "23:00",
             "night_end": "07:00",
@@ -957,6 +958,17 @@ class InstallerEngine:
         temp_unit = str(raw_unit if raw_unit is not None else current["temp_unit"]).strip().lower()
         if temp_unit not in ("f", "c"):
             raise InstallerError("Temperature unit must be f or c")
+        raw_brightness = payload.get("day_brightness", current.get("day_brightness", 100))
+        if raw_brightness is None or raw_brightness == "":
+            raw_brightness = 100
+        try:
+            if isinstance(raw_brightness, bool):
+                raise ValueError
+            day_brightness = int(str(raw_brightness).strip())
+        except (TypeError, ValueError):
+            raise InstallerError("Day screen brightness must be a whole number from 0 to 100")
+        if day_brightness < 0 or day_brightness > 100:
+            raise InstallerError("Day screen brightness must be a whole number from 0 to 100")
         if "night_mode" in payload:
             night_mode = bool(payload.get("night_mode"))
         else:
@@ -1022,6 +1034,7 @@ class InstallerEngine:
             self.setup = {
                 "saved": True,
                 "temp_unit": temp_unit,
+                "day_brightness": day_brightness,
                 "night_mode": night_mode,
                 "night_start": night_start,
                 "night_end": night_end,
@@ -1036,7 +1049,7 @@ class InstallerEngine:
                 "wifi_key": key,
                 "wifi_country": country,
             }
-        detail = f"Settings saved. Screen unit: {temp_unit.upper()}"
+        detail = f"Settings saved. Screen unit: {temp_unit.upper()}. Day brightness: {day_brightness}%"
         if night_mode:
             detail += f". Screen off at night: {night_start} to {night_end}"
         if timezone_name:
@@ -1435,6 +1448,10 @@ class InstallerEngine:
             items.append(
                 "Screen temperature unit: " + ("Fahrenheit" if unit == "f" else "Celsius")
             )
+            brightness = setup.get("day_brightness", 100)
+            if brightness is None:
+                brightness = 100
+            items.append(f"Screen brightness outside night: {brightness}%")
             if setup.get("night_mode"):
                 items.append(
                     f"Screen off at night: {setup.get('night_start', '23:00')} to "
@@ -1575,12 +1592,22 @@ class InstallerEngine:
         match = re.search(r"option\s+led\s+['\"]?(\d+)", existing or "")
         led = match.group(1) if match else "0"
         temp_unit = setup.get("temp_unit") or "c"
+        day_brightness = setup.get("day_brightness", 100)
+        try:
+            if isinstance(day_brightness, bool):
+                raise ValueError
+            day_brightness = int(str(day_brightness).strip())
+        except (TypeError, ValueError):
+            day_brightness = 100
+        if day_brightness < 0 or day_brightness > 100:
+            day_brightness = 100
         night_mode = "1" if setup.get("night_mode") else "0"
         night_start = setup.get("night_start") or "23:00"
         night_end = setup.get("night_end") or "07:00"
         content = (
             "config alien-screen 'settings'\n"
             f"\toption led '{led}'\n"
+            f"\toption day_brightness '{day_brightness}'\n"
             f"\toption temp_unit '{temp_unit}'\n"
             f"\toption night_mode '{night_mode}'\n"
             f"\toption night_start '{night_start}'\n"
@@ -1593,7 +1620,10 @@ class InstallerEngine:
             "ubus call service list '{\"name\":\"alien-screen\"}' | grep -q '\"running\": true'"
         )
         self._run_checked(ssh, script, "Apply screen settings", timeout=60)
-        msg = f"Screen temperature unit set to {temp_unit.upper()}"
+        msg = (
+            f"Screen temperature unit set to {temp_unit.upper()}; "
+            f"brightness outside night {day_brightness}%"
+        )
         if night_mode == "1":
             msg += f"; screen off at night {night_start} to {night_end}"
         self._log("ok", msg)

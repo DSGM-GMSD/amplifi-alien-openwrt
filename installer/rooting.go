@@ -2,7 +2,8 @@ package main
 
 // Root access on stock AmpliFi Alien firmware 4.0.8.
 // Ported from alien_installer/rooting.py (local method from
-// DSGM-GMSD/amplifi-alien-root). Only iperf3 is required on this computer.
+// DSGM-GMSD/amplifi-alien-root). Only iperf3 is required on this computer;
+// packaged Go builds embed it (see tools.go).
 
 import (
 	"bytes"
@@ -29,7 +30,7 @@ const (
 
 func missingRootTools() []string {
 	missing := []string{}
-	if !lookPathOK("iperf3") {
+	if !iperf3Present() {
 		missing = append(missing, "iperf3")
 	}
 	return missing
@@ -144,7 +145,8 @@ func reverseRead(host, password, remotePath, localPath string, timeout time.Dura
 	if timeout <= 0 {
 		timeout = 25 * time.Second
 	}
-	if !lookPathOK("iperf3") {
+	iperf3, _, err := resolveIperf3()
+	if err != nil {
 		return nil, rerr("iperf3 is required on this computer for the root step")
 	}
 	call := &asyncCall{ch: make(chan struct{})}
@@ -172,7 +174,7 @@ func reverseRead(host, password, remotePath, localPath string, timeout time.Dura
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "iperf3", "-c", host, "-p", "5201", "-t", "1", "-R", "-F", localPath)
+	cmd := exec.CommandContext(ctx, iperf3, "-c", host, "-p", "5201", "-t", "1", "-R", "-F", localPath)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

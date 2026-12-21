@@ -58,6 +58,7 @@ func defaultSetup() map[string]any {
 	return map[string]any{
 		"saved":          false,
 		"temp_unit":      "c",
+		"day_brightness": 100,
 		"night_mode":     false,
 		"night_start":    "23:00",
 		"night_end":      "07:00",
@@ -323,8 +324,8 @@ func (e *InstallerEngine) dependencies() []map[string]any {
 		{
 			"id":     "iperf3",
 			"label":  "iperf3",
-			"ok":     lookPathOK("iperf3"),
-			"detail": "Needed only for the stock root step.",
+			"ok":     iperf3Present(),
+			"detail": iperf3DependencyDetail(),
 		},
 	}
 }
@@ -951,6 +952,9 @@ func (e *InstallerEngine) realRoot(host, password, pcIP string) error {
 	if len(missing) > 0 {
 		return ierr("Missing tools on this computer for the root step: " + strings.Join(missing, ", "))
 	}
+	if osName() == "windows" {
+		e.log("info", "If Windows shows a security or firewall window for iperf3, allow it. The root step needs iperf3 to read files from the router.")
+	}
 	e.log("info", "Starting the local root method on stock 4.0.8")
 	if err := runRootMethod(host, pcIP, password, e.log); err != nil {
 		return err
@@ -1283,6 +1287,26 @@ func (e *InstallerEngine) saveSetup(payload map[string]any) error {
 	if tempUnit != "f" && tempUnit != "c" {
 		return ierr("Temperature unit must be f or c")
 	}
+	dayBrightness := 100
+	if v, ok := intFromAny(current["day_brightness"]); ok {
+		dayBrightness = v
+	}
+	if v, ok := payload["day_brightness"]; ok && v != nil {
+		var n int
+		if num, isNum := intFromAny(v); isNum {
+			n = num
+		} else {
+			parsed, err := strconv.Atoi(strings.TrimSpace(stringValue(v)))
+			if err != nil {
+				return ierr("Day screen brightness must be a whole number from 0 to 100")
+			}
+			n = parsed
+		}
+		dayBrightness = n
+	}
+	if dayBrightness < 0 || dayBrightness > 100 {
+		return ierr("Day screen brightness must be a whole number from 0 to 100")
+	}
 	nightMode := truthy(current["night_mode"])
 	if v, ok := payload["night_mode"]; ok {
 		nightMode = truthy(v)
@@ -1413,6 +1437,7 @@ func (e *InstallerEngine) saveSetup(payload map[string]any) error {
 	e.setup = map[string]any{
 		"saved":          true,
 		"temp_unit":      tempUnit,
+		"day_brightness": dayBrightness,
 		"night_mode":     nightMode,
 		"night_start":    nightStart,
 		"night_end":      nightEnd,
@@ -1428,7 +1453,7 @@ func (e *InstallerEngine) saveSetup(payload map[string]any) error {
 		"wifi_country":   country,
 	}
 	e.mu.Unlock()
-	detail := "Settings saved. Screen unit: " + strings.ToUpper(tempUnit)
+	detail := "Settings saved. Screen unit: " + strings.ToUpper(tempUnit) + fmt.Sprintf(". Day brightness: %d%%", dayBrightness)
 	if nightMode {
 		detail += fmt.Sprintf(". Screen off at night: %s to %s", nightStart, nightEnd)
 	}
@@ -1979,6 +2004,7 @@ func (e *InstallerEngine) cleanup() {
 	e.password = ""
 	e.mu.Unlock()
 	_ = os.RemoveAll(e.tempDir)
+	cleanupBundledTools()
 }
 
 func deepCopy(v any) any {

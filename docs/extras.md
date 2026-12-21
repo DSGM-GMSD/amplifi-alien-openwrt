@@ -42,7 +42,10 @@ The four `.apk` files are attached to the GitHub release
 `extras-2026.12.21-r2`, with a `sha256sums` file. That release contains the
 `alien-screen` daemon with the `temp_unit` option (Celsius/Fahrenheit), the
 night screen-off schedule (`night_mode`, `night_start`, `night_end`), and the
-LED ring level restore from `/etc/config/alien-screen`. To install or reinstall
+LED ring level restore from `/etc/config/alien-screen`. The current daemon
+source also adds `day_brightness` (0-100, default 100) and saves the
+`"brightness":N` event from the screen; the r2 package predates those changes
+and keeps sending 100 outside the night window. To install or reinstall
 the extras on the router from a machine with SSH access and Internet:
 
 ```sh

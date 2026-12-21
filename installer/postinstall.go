@@ -59,6 +59,11 @@ func (e *InstallerEngine) appliedItems(selected []string, setup map[string]any) 
 		} else {
 			items = append(items, "Screen temperature unit: Celsius")
 		}
+		dayBrightness := 100
+		if v, ok := intFromAny(setup["day_brightness"]); ok && v >= 0 && v <= 100 {
+			dayBrightness = v
+		}
+		items = append(items, fmt.Sprintf("Screen brightness outside night: %d%%", dayBrightness))
 		if truthy(setup["night_mode"]) {
 			ns := mapStr(setup, "night_start")
 			if ns == "" {
@@ -288,6 +293,10 @@ func (e *InstallerEngine) applyScreenSettings(ssh *routerSSH, setup map[string]a
 	if tempUnit == "" {
 		tempUnit = "c"
 	}
+	dayBrightness := 100
+	if v, ok := intFromAny(setup["day_brightness"]); ok && v >= 0 && v <= 100 {
+		dayBrightness = v
+	}
 	nightMode := "0"
 	if truthy(setup["night_mode"]) {
 		nightMode = "1"
@@ -302,6 +311,7 @@ func (e *InstallerEngine) applyScreenSettings(ssh *routerSSH, setup map[string]a
 	}
 	content := "config alien-screen 'settings'\n" +
 		"\toption led '" + led + "'\n" +
+		"\toption day_brightness '" + fmt.Sprintf("%d", dayBrightness) + "'\n" +
 		"\toption temp_unit '" + tempUnit + "'\n" +
 		"\toption night_mode '" + nightMode + "'\n" +
 		"\toption night_start '" + nightStart + "'\n" +
@@ -315,7 +325,7 @@ func (e *InstallerEngine) applyScreenSettings(ssh *routerSSH, setup map[string]a
 	if _, err := runChecked(ssh, script, "Apply screen settings", 60*time.Second); err != nil {
 		return err
 	}
-	msg := "Screen temperature unit set to " + strings.ToUpper(tempUnit)
+	msg := fmt.Sprintf("Screen temperature unit set to %s; brightness outside night %d%%", strings.ToUpper(tempUnit), dayBrightness)
 	if nightMode == "1" {
 		msg += "; screen off at night " + nightStart + " to " + nightEnd
 	}

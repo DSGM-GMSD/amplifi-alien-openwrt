@@ -52,16 +52,28 @@ These files are experimental and come without warranty.
   2026-12-21: the daemon sent `"temperature.unit":"f"` and
   `"temperature.unit":"c"` and the screen answered `"status":"ok"`; after
   the change to `c`, the owner confirmed that the screen showed Celsius.
-- Night screen off: `/etc/config/alien-screen` accepts `option night_mode '1'`
-  (or `'0'`), `option night_start 'HH:MM'` and `option night_end 'HH:MM'`
-  (defaults `23:00` and `07:00`, router local time). When night mode is on
-  and the current time is inside the window (overnight windows are supported),
-  the daemon sends `"brightness":0` and `"nightMode":true` in the UI message.
-  Outside the window it sends `"brightness":100` and `"nightMode":false`.
-  Stock `uictld` uses these same LCD fields for its Night Mode. On hardware
-  (2026-12-21) the LCD answered `"status":"ok"` to both messages; the visual
+- Night screen off and day brightness: `/etc/config/alien-screen` accepts
+  `option night_mode '1'` (or `'0'`), `option night_start 'HH:MM'`,
+  `option night_end 'HH:MM'` (defaults `23:00` and `07:00`, router local time)
+  and `option day_brightness 'N'` (0-100, default `100`). When night mode is
+  on and the current time is inside the window (overnight windows are
+  supported), the daemon sends `"brightness":0` and `"nightMode":true` in the
+  UI message. Outside the window it sends `"brightness":N`
+  (`day_brightness`) and `"nightMode":false`. Stock `uictld` uses these same
+  LCD fields for its Night Mode. On hardware (2026-12-21) the LCD answered
+  `"status":"ok"` to both messages with the default value 100; the visual
   result (backlight fully off) should be checked on the unit when you enable
-  the schedule. The installer Settings step lets you enable this schedule.
+  the schedule. The installer Settings step lets you enable this schedule and
+  choose the day brightness.   The screen sends `"brightness":N` when you move
+  the brightness slider on the LCD; the daemon saves that value as
+  `day_brightness`, so it does not reset to 100 and it persists in
+  `/etc/config/alien-screen`. Events are ignored while the night window is
+  active. Verified on hardware on 2026-12-21: moving the LCD brightness slider
+  logged `screen brightness: N` and saved `day_brightness '6'` (values 5 and 6
+  were moved through); the display kept the chosen level. The published
+  `alien-screen-2026.12.21-r2.apk` still sends 100 outside the night window and
+  ignores the screen brightness event; build or reinstall the daemon from
+  `extras/` or `feed/` to get `day_brightness`.
 - Network notification page: stock sends `"notification"` as `"pause"`,
   `"link"`, `"ip"` (the "No ip address" page), `"internet"` or `""` (no
   page). The screen keeps the last notification, so a daemon that never
@@ -93,6 +105,8 @@ These files are experimental and come without warranty.
   handles:
 
   - `"brightness.led":N` (0-100) -> sets the LED ring level.
+  - `"brightness":N` (0-100) -> saves the daytime screen brightness
+    (`day_brightness`) when not in the night window.
   - `"test":"internet.speed"` -> starts the speed test.
 
 ## 2. What the daemon shows
@@ -131,7 +145,7 @@ the post-install automatically, with no more input in Finish: on a fresh
 OpenWrt with an empty root password it first sets the root password entered in
 Settings through LuCI (`luci.setPassword`), then continues over SSH. It
 installs the selected extras, writes `/etc/config/alien-screen` (`temp_unit`,
-`night_mode`, `night_start`, `night_end`), sets the OpenWrt time zone
+`day_brightness`, `night_mode`, `night_start`, `night_end`), sets the OpenWrt time zone
 (`timezone` and `zonename`), reloads the system service, and applies the Wi-Fi
 settings. If a step fails, Finish shows the error and an "Apply setup again"
 button. The Settings step also warns that holding the reset button for at least

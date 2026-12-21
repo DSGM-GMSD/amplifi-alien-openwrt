@@ -30,9 +30,18 @@ go build -o alien-installer.exe .
 
 Flags: `--demo` simulates every step without contacting a router; `--image`
 uses a local sysupgrade image; `--no-open` disables the browser; `--port`
-selects a fixed port. The stock root step (only used on stock 4.0.8) still
-needs `iperf3` and `openssl` on `PATH`. The UI lists missing tools (`iperf3` for
-the Go backend). Future packaged builds can bundle these tools and the image.
+selects a fixed port. The stock root step (the normal way to install from
+stock 4.0.8) needs `iperf3` on the computer. The Go binary embeds `iperf3`
+for Windows amd64 and Linux amd64/arm64 (`tools/iperf3/`) and extracts it to a
+temporary folder at run time; it uses `iperf3` from `PATH` only when no
+bundled copy exists for the platform. **Packaged builds MUST include `iperf3`
+for the target platform.** macOS builds must add `tools/iperf3/darwin-<arch>/`
+before packaging; until then macOS needs `iperf3` on `PATH`. The UI shows the
+tool as ready when it is bundled or on `PATH`. On Windows, a security or
+firewall window can appear for `iperf3` when the root step starts; choose
+Allow (or More info, then Run anyway). The UI and the log show this reminder.
+The Python backend still needs `iperf3` and `openssl` on `PATH`. Packaged
+builds must also include the image.
 
 ### Python backend (fallback)
 
@@ -63,8 +72,10 @@ UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
   packages are marked by default and can be installed after first boot. SQM
   kernel modules must be built into the image.
 - **Settings.** New step after Extras. It collects the screen temperature unit
-  (Celsius or Fahrenheit, default Celsius), an optional night screen-off
-  schedule (start and end time, router local time; off by default), router
+  (Celsius or Fahrenheit, default Celsius), screen brightness outside night
+  hours (0-100, default 100; the screen slider also updates it), an optional
+  night screen-off schedule (start and end time, router local time; off by
+  default), router
   time zone (the UI preselects the browser time zone and offers 445 zones from
   LuCI), OpenWrt root password (with confirmation and a warning about the
   physical reset button), and Wi-Fi: one SSID for 2.4 and 5 GHz or separate
@@ -74,8 +85,8 @@ UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
 - **Automatic post-install.** After the reboot, the installer sets the root
   password through LuCI if the router still has an empty one, logs in over SSH,
   installs the selected extras, sets the time zone, sets `temp_unit`,
-  `night_mode`, `night_start` and `night_end` in `/etc/config/alien-screen`
-  when the screen extra is selected, and configures the Wi-Fi APs
+  `day_brightness`, `night_mode`, `night_start` and `night_end` in
+  `/etc/config/alien-screen` when the screen extra is selected, and configures the Wi-Fi APs
   (`default_radio1` 5 GHz and `default_radio2` 2.4 GHz; the QCA9984 `radio0`
   stays off). It checks that the SSIDs come up with `iw dev`.
   Finish shows the applied items and an "Apply setup again" button if something
@@ -118,13 +129,19 @@ an arm64 Docker container accepting the Go package. The full demo flow also
 runs through the Go HTTP API. The host network check was tested on Windows
 (DHCP adapter detected as automatic). The updated `alien-screen` daemon sent
 `"brightness":0`/`"nightMode":true` inside a night window and
-`"brightness":100`/`"nightMode":false` outside it; the LCD answered
-`"status":"ok"` to both. The complete install/restore flow and the stock root
+`"brightness":100`/`"nightMode":false` outside it (the old fixed day value);
+the LCD answered `"status":"ok"` to both. The complete install/restore flow and the stock root
 step have not been run end to end with the Go backend on hardware yet.
 
 The manifest points to `extras-2026.12.21-r2`. That `alien-screen` package
 includes the `temp_unit` option (Celsius/Fahrenheit) and the night screen-off
-schedule (`night_mode`, `night_start`, `night_end`).
+schedule (`night_mode`, `night_start`, `night_end`). It still sends brightness
+100 outside the night window. The `day_brightness` option (0-100, default 100)
+and saving the screen's `"brightness":N` event are in the current source.
+Verified on hardware on 2026-12-21: moving the LCD brightness slider logged
+`screen brightness: N` and saved `day_brightness` in `/etc/config/alien-screen`
+(values 5 and 6 were moved through), and the screen kept the chosen level.
+The r2 package predates these changes and needs a new package build.
 
 ## API and security notes
 
@@ -167,7 +184,8 @@ matching the LED band on the hardware. Space Grotesk (titles) and DM Sans
 
 - Go backend: `main.go`, `server.go`, `engine.go`, `postinstall.go`,
   `router.go`, `rooting.go`, `pkgs.go`, `srp.go`, `secretstream.go`, `ws.go`,
-  `webclient.go`, `manifest.go`, `hostnet.go`, `util.go`.
+  `webclient.go`, `manifest.go`, `hostnet.go`, `util.go`, `tools.go`.
+- `tools/iperf3/`: bundled `iperf3` binaries, license and notice.
 - Python backend (fallback): `run.py` entry point.
 - `alien_installer/engine.py`: state machine and install/restore logic.
 - `alien_installer/router.py`: SSH, stock web login, UBI and device probes.

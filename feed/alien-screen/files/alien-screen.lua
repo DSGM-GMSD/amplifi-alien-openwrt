@@ -116,6 +116,16 @@ local function load_temp_unit()
   return "c"
 end
 
+local function clamp_brightness(level)
+  return math.max(0, math.min(100, math.floor(tonumber(level) or 100)))
+end
+
+local function load_day_brightness()
+  local v = tonumber(load_option("day_brightness"))
+  if v then return clamp_brightness(v) end
+  return 100
+end
+
 local function valid_clock(value, fallback)
   local h, m = tostring(value or ""):match("^(%d%d):(%d%d)$")
   if h and m and tonumber(h) < 24 and tonumber(m) < 60 then return value end
@@ -130,6 +140,7 @@ local function clock_minutes(value)
 end
 
 local temp_unit = load_temp_unit()
+local day_brightness = load_day_brightness()
 local night_mode_raw = load_option("night_mode")
 local night_mode = night_mode_raw == "1" or
   (night_mode_raw and night_mode_raw:lower() == "true") or
@@ -142,6 +153,7 @@ local function save_settings(level)
   local f = io.open(tmp, "w")
   if not f then return false end
   f:write("config alien-screen 'settings'\n\toption led '", clamp_led(level),
+          "'\n\toption day_brightness '", day_brightness,
           "'\n\toption temp_unit '", temp_unit,
           "'\n\toption night_mode '", night_mode and "1" or "0",
           "'\n\toption night_start '", night_start,
@@ -163,6 +175,7 @@ end
 
 local led_saved = nil
 local led_pending = nil
+local brightness_pending = false
 local speedtest_start
 
 local function handle_event(line)
@@ -171,6 +184,18 @@ local function handle_event(line)
     v = clamp_led(v)
     led_set_level(v)
     if v ~= led_saved then led_pending = v end
+    return true
+  end
+  local b = tonumber(line:match('"brightness"%s*:%s*(%d+)'))
+  if b then
+    if not night_screen_active() then
+      b = clamp_brightness(b)
+      if b ~= day_brightness then
+        log("screen brightness: %d", b)
+        day_brightness = b
+        brightness_pending = true
+      end
+    end
     return true
   end
   if line:match('"test"%s*:%s*"internet%.speed"') then
@@ -695,7 +720,7 @@ while true do
     '"experience":%d,' ..
     '"experience.history":[%s],' ..
     '"fan.rpm":%d',
-    notification, night and 0 or 100, night and "true" or "false", jesc(fw_ver), temp_unit, up, thr_tx, thr_rx, eth, wifi, lan_ip, wan_ip, ipv6, cpu, ram_usage(), experience,
+    notification, night and 0 or day_brightness, night and "true" or "false", jesc(fw_ver), temp_unit, up, thr_tx, thr_rx, eth, wifi, lan_ip, wan_ip, ipv6, cpu, ram_usage(), experience,
     table.concat(exp_history, ","), fan_rpm()
   )
   local clients_part = clients_json(client_list)
@@ -719,8 +744,12 @@ while true do
     end
   end
 
-  if led_pending and led_pending ~= led_saved then
-    if save_settings(led_pending) then led_saved = led_pending end
+  if (led_pending and led_pending ~= led_saved) or brightness_pending then
+    local new_led = led_pending or led_saved
+    if save_settings(new_led) then
+      led_saved = new_led
+      brightness_pending = false
+    end
     led_pending = nil
   end
 end
