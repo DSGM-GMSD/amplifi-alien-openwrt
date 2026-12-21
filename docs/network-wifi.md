@@ -111,10 +111,16 @@ Test results:
   snapshot feed for the test): pure WPA3 connected with `auth_alg=sae`, MFP
   enabled, 4-way handshake and Internet access on the 5 GHz test BSS and on
   the 2.4 GHz AP. Mixed mode was not repeated with this package.
-- Mixed WPA2/WPA3 (`encryption='sae-mixed'`, `ieee80211w='1'`) on the 5 GHz
-  test BSS with `wpad-mbedtls`: the phone connected with `auth_alg=sae` and
-  MFP enabled. WPA2-only fallback was not tested because no WPA2-only client
-  was available.
+- Mixed WPA2/WPA3 (`encryption='sae-mixed'`, `ieee80211w='1'`) with
+  `wpad-mbedtls`: on the 5 GHz test BSS the phone connected with
+  `auth_alg=sae` and MFP enabled. WPA2-only fallback was not tested because
+  no WPA2-only client was available.
+- Mixed mode retest on 2026-12-21 on the `HOME-D967` APs (`radio1` and
+  `radio2` set to `sae-mixed`, `usteer` active): after forgetting the network
+  on the Pixel 4a, the phone connected on 5 GHz with `auth_alg=open` and MFP
+  active, that is WPA2, not SAE. In mixed mode the AP advertises both AKMs and
+  the client chooses; this phone does not always pick SAE. Use pure WPA3
+  (`encryption='sae'`, `ieee80211w='2'`) if SAE is required.
 - Not tested: QCA9984 (`radio0`, `ath10k-ct`), a full power-off for one minute
   (only a warm reboot), and Windows/Linux clients.
 

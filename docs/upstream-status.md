@@ -128,8 +128,11 @@ These must be fixed before a clean upstream PR:
    `radio1` (5 GHz) and `radio2` (2.4 GHz), and the phone reconnected by
    itself after a reboot (tested with `wpad-mbedtls`). Mixed mode
    (`sae-mixed`, `ieee80211w=1`) connected with SAE on 5 GHz (tested with
-   `wpad-mbedtls`); WPA2-only fallback, QCA9984 (`radio0`), a cold boot and
-   mixed mode with `wpad-basic-mbedtls` were not tested. No ath11k firmware
+   `wpad-mbedtls`), but a retest on the `HOME-D967` AP with `usteer` after
+   forgetting the network chose WPA2 (`auth_alg=open`, MFP active), so mixed
+   mode does not guarantee SAE and pure WPA3 is needed to force it. WPA2-only
+   fallback, QCA9984 (`radio0`), a cold boot and mixed mode with
+   `wpad-basic-mbedtls` were not tested. No ath11k firmware
    or BDF errors appeared. Note: with `wpad-basic-mbedtls`, the APs do not
    start if `ieee80211k=1` or `bss_transition=1` is set (hostapd reports
    `unknown configuration item 'bss_transition'`); those options come from
