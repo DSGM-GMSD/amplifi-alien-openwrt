@@ -30,14 +30,14 @@
     }
   },
   "extras_release": {
-    "tag": "extras-2026.12.21",
-    "url": "https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/download/extras-2026.12.21",
+    "tag": "extras-2026.12.21-r2",
+    "url": "https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/download/extras-2026.12.21-r2",
     "sha256sums": "sha256sums",
     "assets": {
-      "alien-fan-2026.12.21-r1.apk": "7a7733fded20ad7d9725058ebabff13181c64c11e18fa087c0b401a65fea5f60",
-      "alien-screen-2026.12.21-r1.apk": "845aec8d28f932576cbc51b2ca367b10b1365fb8519cb888c73847ee254a6662",
-      "alien-stty-2026.12.21-r1.apk": "e9f0223139d1a5a90370f9e4b0d4d84103528e29b8db4e5dea5f925f94b0fccb",
-      "amplifi-alien-extras-2026.12.21-r1.apk": "c38224f1f9cbe841d40cfdf619691a57f7e74ca95964e3ba418323218f966b7f"
+      "alien-fan-2026.12.21-r2.apk": "2d9f1f04372e8e8df96f9a82f96e8ac8b444dec119c16d3b0c432be437eec12e",
+      "alien-screen-2026.12.21-r2.apk": "94cf577232fb40e946a81c98c7951b2ff47506c613a0d1aaadbe7f7218774621",
+      "alien-stty-2026.12.21-r2.apk": "92615919ad19d5d459a22ba4c4a1d4653133f8bbb4461f9d9258ff3d72cf8134",
+      "amplifi-alien-extras-2026.12.21-r2.apk": "9316a3bbb5adb29baf142a088696a06f106d98f9a13fbc27fbcc53079d20fb65"
     }
   },
   "extras": [

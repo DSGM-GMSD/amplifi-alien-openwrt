@@ -25,7 +25,10 @@ These files are experimental and come without warranty.
 {"id":1001,"system":{"set.clock":1766000000}}
 ```
 
-  The value is local time as a Unix timestamp (`utc + offset`).
+  The value is local time as a Unix timestamp (`utc + offset`). The daemon
+  computes the offset with `date +%z`, so the screen clock follows the router
+  time zone (`system.@system[0].timezone` and `zonename` in
+  `/etc/config/system`; apply with `/etc/init.d/system reload`).
 - Update the UI:
 
 ```json
@@ -42,6 +45,23 @@ These files are experimental and come without warranty.
 ```
 
   `"speedtest":true` is required for the speed test button to appear.
+- Temperature unit: `"temperature.unit"` is `"f"` or `"c"`. The daemon reads
+  `option temp_unit 'f'` (or `'c'`) from `/etc/config/alien-screen`; the
+  default is `c` when the option is missing. When the LED slider changes, the
+  daemon writes the screen options back to that file. Verified on hardware on
+  2026-12-21: the daemon sent `"temperature.unit":"f"` and
+  `"temperature.unit":"c"` and the screen answered `"status":"ok"`; after
+  the change to `c`, the owner confirmed that the screen showed Celsius.
+- Night screen off: `/etc/config/alien-screen` accepts `option night_mode '1'`
+  (or `'0'`), `option night_start 'HH:MM'` and `option night_end 'HH:MM'`
+  (defaults `23:00` and `07:00`, router local time). When night mode is on
+  and the current time is inside the window (overnight windows are supported),
+  the daemon sends `"brightness":0` and `"nightMode":true` in the UI message.
+  Outside the window it sends `"brightness":100` and `"nightMode":false`.
+  Stock `uictld` uses these same LCD fields for its Night Mode. On hardware
+  (2026-12-21) the LCD answered `"status":"ok"` to both messages; the visual
+  result (backlight fully off) should be checked on the unit when you enable
+  the schedule. The installer Settings step lets you enable this schedule.
 - Network notification page: stock sends `"notification"` as `"pause"`,
   `"link"`, `"ip"` (the "No ip address" page), `"internet"` or `""` (no
   page). The screen keeps the last notification, so a daemon that never
@@ -77,8 +97,8 @@ These files are experimental and come without warranty.
 
 ## 2. What the daemon shows
 
-- Clock, uptime, firmware version (`ui.version`), LAN IP, WAN IP, IPv6 state,
-  CPU and RAM usage. Stock `uictld` reads the version from
+- Clock, uptime, firmware version (`ui.version`), temperature unit
+  (`ui.temperature.unit`), LAN IP, WAN IP, IPv6 state, CPU and RAM usage. Stock `uictld` reads the version from
   `/etc/openwrt_version` and sends it in the same field; on OpenWrt that file
   holds the build revision (for example `r0-0709b2a`). Without it the screen
   shows `-`.
@@ -103,6 +123,20 @@ These files are experimental and come without warranty.
   `speedtest-go` must be installed on the router.
 
 ## 3. Install
+
+The installer asks for the screen temperature unit, the optional night screen
+off schedule and the router time zone in the Settings step (after Extras),
+together with the root password and Wi-Fi settings. After the reboot it runs
+the post-install automatically, with no more input in Finish: on a fresh
+OpenWrt with an empty root password it first sets the root password entered in
+Settings through LuCI (`luci.setPassword`), then continues over SSH. It
+installs the selected extras, writes `/etc/config/alien-screen` (`temp_unit`,
+`night_mode`, `night_start`, `night_end`), sets the OpenWrt time zone
+(`timezone` and `zonename`), reloads the system service, and applies the Wi-Fi
+settings. If a step fails, Finish shows the error and an "Apply setup again"
+button. The Settings step also warns that holding the reset button for at least
+5 seconds in OpenWrt erases the configuration and leaves the root password
+empty (see `network-wifi.md`).
 
 From a machine with SSH access and Internet:
 

@@ -47,6 +47,13 @@ method that streams over SSH).
 
 ### A1. Preflight (read-only)
 
+On the computer, set the LAN adapter to automatic (DHCP). Stock 4.0.8 uses
+`192.168.170.1` and OpenWrt uses `192.168.1.1`; a manual static IP in the old
+subnet can leave the computer without the router or Internet after the reboot.
+The installer preview checks the active adapter and shows a warning when it
+uses a static IPv4 address. Also check for a VPN, a proxy, or a static DNS
+server that points to the old router address.
+
 ```sh
 ubinfo /dev/ubi0            # expect 418 LEB free, 0 bad PEB
 df -h /tmp
@@ -117,6 +124,18 @@ Wait 1-2 minutes. OpenWrt starts with LAN `192.168.1.1/24` on `lan1`-`lan4`
 ssh root@192.168.1.1     # empty password at first boot
 passwd                   # set a root password immediately
 ```
+
+On the tested clean snapshot (`r0-0709b2a`), SSH (dropbear) rejects an empty
+root password with `Authentication failed`. LuCI at `http://192.168.1.1`
+accepts `root` with an empty password, and `luci.setPassword` sets the root
+password through ubus; the installer uses this path automatically on a fresh
+install and then connects over SSH.
+
+In OpenWrt a short press of the reset button reboots the router. Holding it
+for at least 5 seconds while OpenWrt runs executes `factoryreset -y` and
+reboots, which erases the configuration (Wi-Fi, root password and settings)
+and leaves the root password empty. `kernel_stock` and `rootfs_stock` are not
+touched. Holding the button while powering on enters failsafe mode instead.
 
 Then check:
 

@@ -21,15 +21,28 @@ let pollBusy = false;
 
 const drafts = {
   mode: "install",
-  host: "192.168.1.1",
-  pc_ip: "192.168.1.50",
+  host: "192.168.170.1",
+  pc_ip: "",
   password: "",
   consent: false,
   backup_path: "",
   extras: null,
-  confirm: "",
+  temp_unit: "c",
+  night_mode: false,
+  night_start: "23:00",
+  night_end: "07:00",
+  timezone: "",
   root_password: "",
-  post_host: "192.168.1.1",
+  root_password_confirm: "",
+  wifi_enable: true,
+  wifi_band_mode: "combined",
+  wifi_ssid: "",
+  wifi_ssid_5g: "",
+  wifi_ssid_24g: "",
+  wifi_security: "sae-mixed",
+  wifi_key: "",
+  wifi_country: "",
+  confirm: "",
   imageFile: null,
 };
 let defaultsApplied = false;
@@ -78,11 +91,54 @@ async function api(path, body) {
   return data;
 }
 
-function showToast(message) {
+function showToast(message, duration = 3400) {
   toastEl.textContent = message;
   toastEl.dataset.show = "true";
   if (toastTimer) clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { toastEl.dataset.show = "false"; }, 3400);
+  toastTimer = setTimeout(() => { toastEl.dataset.show = "false"; }, duration);
+}
+
+function requestNotifications() {
+  try {
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
+    }
+  } catch (_err) { /* ignore */ }
+}
+
+function notify(title, body) {
+  try {
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification(title, { body });
+    }
+  } catch (_err) { /* ignore */ }
+}
+
+let notifiedTask = "";
+
+function handleTaskFinished(prev, next) {
+  const before = prev && prev.task;
+  const now = next.task;
+  if (!now || !before || before.name !== now.name) return;
+  if (before.state !== "running" || now.state === "running") return;
+  const key = [next.mode, now.name, now.state, next.restore.verified, next.install.verified].join("|");
+  if (key === notifiedTask) return;
+  notifiedTask = key;
+  const messages = {
+    install: ["OpenWrt installed", "The router answered as OpenWrt after the reboot."],
+    restore: ["Stock 4.0.8 restored", "The router answered as stock 4.0.8 after the reboot."],
+    "post-install": ["Extras installed", "The selected extras finished installing."],
+  };
+  const fallback = now.name === "install" ? "Install" : (now.name === "restore" ? "Restore" : "Task");
+  if (now.state === "done") {
+    const [title, body] = messages[now.name] || [`${fallback} finished`, "The task finished."];
+    showToast(`${title}. ${body}`, 9000);
+    notify(title, body);
+  } else {
+    const detail = now.error || "The task failed.";
+    showToast(`${fallback} needs attention: ${detail}`, 9000);
+    notify(`${fallback} needs attention`, detail);
+  }
 }
 
 function currentStepObj() {
@@ -121,11 +177,26 @@ async function loadState(initial = false) {
 
 function applyState(next, force = false) {
   if (!next) return;
+  const prev = S;
   S = next;
+  handleTaskFinished(prev, S);
   if (!defaultsApplied) {
     drafts.mode = S.mode;
     drafts.host = S.connection.host || drafts.host;
     drafts.pc_ip = S.connection.pc_ip || drafts.pc_ip;
+    const st = S.setup || {};
+    drafts.temp_unit = st.temp_unit === "f" ? "f" : "c";
+    drafts.night_mode = st.night_mode === true;
+    drafts.night_start = st.night_start || "23:00";
+    drafts.night_end = st.night_end || "07:00";
+    drafts.timezone = st.timezone || defaultTimeZone();
+    drafts.wifi_enable = st.wifi_enable !== false;
+    drafts.wifi_band_mode = st.wifi_band_mode === "separate" ? "separate" : "combined";
+    drafts.wifi_ssid = st.wifi_ssid || "";
+    drafts.wifi_ssid_5g = st.wifi_ssid_5g || "";
+    drafts.wifi_ssid_24g = st.wifi_ssid_24g || "";
+    drafts.wifi_security = ["sae-mixed", "sae", "psk2"].includes(st.wifi_security) ? st.wifi_security : "sae-mixed";
+    drafts.wifi_country = st.wifi_country || detectCountry();
     defaultsApplied = true;
   }
   if (force && S.mode && drafts.mode !== S.mode) drafts.mode = S.mode;
@@ -133,7 +204,6 @@ function applyState(next, force = false) {
   if (S.connection.pc_ip) drafts.pc_ip = S.connection.pc_ip;
   if (S.backup.path) drafts.backup_path = S.backup.path;
   else if (!drafts.backup_path) drafts.backup_path = S.meta.default_backup_dir;
-  if (!drafts.post_host) drafts.post_host = "192.168.1.1";
 
   if (currentStep === null) {
     const active = S.steps.find((s) => s.state === "current");
@@ -151,9 +221,14 @@ function applyState(next, force = false) {
     currentStep, S.mode, S.busy, S.task ? S.task.state : "", S.task ? S.task.name : "",
     S.error || "", S.connection.checked, S.connection.connected, S.connection.is_root,
     S.root.done, S.backup.done, S.image.ready, S.image.error || "",
-    S.extras.selected.join(","), S.extras.saved, S.install.completed,
+    S.extras.selected.join(","), S.extras.saved, S.setup ? S.setup.saved : false,
+    S.install.completed,
     S.install.failed, S.restore.completed, S.finish.post_installed.join(","),
+    (S.finish.applied || []).join(","),
     S.finish.post_error || "", S.connection.error || "", S.mode_chosen,
+    S.install.verified, S.restore.verified,
+    S.host_network && S.host_network.static_ip ? "static-ip" : "",
+    S.task ? S.task.phase : "", S.task ? S.task.message || "" : "",
   ].join("|");
   if (force || signature !== lastSignature) {
     renderWorkspace();
@@ -183,7 +258,7 @@ function updateChrome() {
     label.textContent = stateLabel;
   } else {
     pill.dataset.on = "false";
-    label.textContent = "Not connected";
+    label.textContent = S.connection.checked ? "Check failed" : "Not checked yet";
   }
   const step = currentStepObj();
   document.getElementById("page-kicker").textContent = step ? step.label : "Setup";
@@ -218,7 +293,7 @@ stepsNav.addEventListener("click", (event) => {
 function updateDevicePanel() {
   if (!S) return;
   const status = document.getElementById("device-status");
-  let statusText = "Not connected";
+  let statusText = S.connection.checked ? "Not found" : "Waiting for check";
   if (!S.demo) {
     if (S.install.completed) statusText = "OpenWrt";
     else if (S.restore.completed) statusText = "Stock";
@@ -240,7 +315,7 @@ function updateDevicePanel() {
 
   const model = S.connection.model || "—";
   const firmware = S.connection.firmware || "—";
-  const link = S.connection.connected ? S.connection.host : "Not connected";
+  const link = S.connection.connected ? S.connection.host : "—";
   const fKey = `${model}|${firmware}|${link}`;
   if (fKey !== factsKey) {
     factsKey = fKey;
@@ -338,12 +413,15 @@ function deviceSvg(steps) {
 /* -------------------------------------------------------------- workspace UI */
 function taskLine() {
   if (!S.busy) return "";
+  if (S.task && S.task.message && (S.task.phase === "verify" || S.task.phase === "post-install")) {
+    return `<div class="task-line" id="task-line"><span class="spinner" aria-hidden="true"></span><span>${esc(S.task.message)}</span></div>`;
+  }
   const names = {
     root: "Preparing root access on stock 4.0.8",
     backup: "Saving the configuration backup",
     install: "Writing OpenWrt to the new UBI volumes",
     restore: "Swapping the slots back to stock 4.0.8",
-    "post-install": "Installing the selected extras",
+    "post-install": "Applying extras and settings",
   };
   const label = names[S.task && S.task.name] || "Working";
   return `<div class="task-line" id="task-line"><span class="spinner" aria-hidden="true"></span><span>${esc(label)}. Watch the activity log.</span></div>`;
@@ -355,6 +433,14 @@ function errorBox(message) {
     <span class="status-icon">${ICON.alert}</span>
     <div><p class="status-title">Could not complete this step</p><p>${esc(message)}</p></div>
   </div>`;
+}
+
+function hostNetworkWarning() {
+  const h = S && S.host_network;
+  if (!h || !h.static_ip) return "";
+  const iface = h.interface ? ` (${h.interface})` : "";
+  const address = h.ipv4 ? ` ${h.ipv4}` : "";
+  return `<div class="callout danger" role="alert"><strong>Static IP address on this computer.</strong> The active network adapter${esc(iface)} uses a manual address${esc(address)}. Stock 4.0.8 and OpenWrt use different subnets (192.168.170.1 and 192.168.1.1). After the reboot this computer can lose the connection to the router and the Internet. Set the adapter to automatic (DHCP) before you install or restore. If you must keep a static address, add one in the new subnet after the change.</div>`;
 }
 
 function stepError(taskName) {
@@ -376,6 +462,7 @@ function renderWorkspace() {
     root: renderRoot,
     prepare: renderPrepare,
     extras: renderExtras,
+    setup: renderSetup,
     install: renderInstall,
     restore: renderRestore,
     finish: renderFinish,
@@ -390,6 +477,7 @@ function renderOverview() {
   return `
     <h1>OpenWrt for the AmpliFi Alien</h1>
     <p class="lede">Install OpenWrt on an AFi-ALN-R from stock 4.0.8 without opening the router. The stock firmware stays in flash as a fallback.</p>
+    ${hostNetworkWarning()}
 
     <fieldset class="mode-picker">
       <legend>Choose a task</legend>
@@ -412,7 +500,7 @@ function renderOverview() {
     <h2>Before you start</h2>
     <ul class="checks">
       <li>${ICON.check}<span>${isInstall ? "A Ubiquiti AmpliFi Alien Router, model AFi-ALN-R, on stock firmware 4.0.8." : "A Ubiquiti AmpliFi Alien Router, model AFi-ALN-R, already running OpenWrt with the stock slots in flash."}</span></li>
-      <li>${ICON.check}<span>${isInstall ? "A computer on a LAN port with access to the router admin password." : "A computer on a LAN port with the OpenWrt root password."}</span></li>
+      <li>${ICON.check}<span>${isInstall ? "A computer on a LAN port and the router admin password. This is not the Wi-Fi password." : "A computer on a LAN port and the OpenWrt root password you set after install."}</span></li>
       <li>${ICON.check}<span>${isInstall ? "Ethernet only for the install. Wi-Fi drops during the router reboot." : "The stock firmware does not need to be reinstalled. The installer swaps the saved slots."}</span></li>
       <li>${ICON.check}<span>Keep the router powered during writes. Do not unplug it until it boots again.</span></li>
     </ul>
@@ -460,6 +548,7 @@ function renderConnect() {
   return `
     <h1>Connect to the router</h1>
     <p class="lede">Use a LAN port. ${restore ? "Sign in to OpenWrt with the root password you set after install. Stock firmware is not required for restore." : "The installer checks stock 4.0.8 and finds out whether root SSH is already open. If OpenWrt is already running, it offers Restore stock 4.0.8."}</p>
+    ${hostNetworkWarning()}
     <div class="panel">
       <div class="field-row">
         <div class="field">
@@ -468,13 +557,18 @@ function renderConnect() {
         </div>
         <div class="field">
           <label class="label" for="pc-ip">Computer LAN IP</label>
-          <input class="input" id="pc-ip" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-draft="pc_ip" value="${esc(drafts.pc_ip)}">
-          <p class="helper">Used only for the stock root step.</p>
+          <input class="input" id="pc-ip" type="text" inputmode="decimal" autocomplete="off" spellcheck="false" data-draft="pc_ip" value="${esc(drafts.pc_ip)}" placeholder="Detected automatically">
+          <p class="helper">Used only for the stock root step. Found automatically on Connect; change it if needed.</p>
         </div>
       </div>
       <div class="field">
         <label class="label" for="password">${passwordLabel}</label>
         <input class="input" id="password" type="password" autocomplete="off" data-draft="password" value="${esc(drafts.password)}" placeholder="${S.demo ? "Not needed in demo mode" : ""}">
+        ${restore
+          ? `<p class="helper">Use the OpenWrt root password you set after the install. It is not the Wi-Fi password.</p>
+             <p class="helper">If you forgot it, hold the reset button on the router for about 10 seconds while the router is on, then release it. OpenWrt returns to default settings and the root password is empty again. The stock slots stay in flash. Do not hold it for 30 seconds or more: the router then enters recovery mode.</p>`
+          : `<p class="helper">Use the router admin password: the password you created in the AmpliFi setup for the router web interface or the Android app. You can also change it there later. It is not the Wi-Fi password.</p>
+             <p class="helper">Stock 4.0.8 has no default admin password. If you forgot it, hold the reset button on the router for about 10 seconds while the router is on, then release it. The router starts the first-time setup at <span class="mono">192.168.170.1</span> and asks you to create a new admin password. This erases the stock settings, including the Wi-Fi name and password. Do not hold it for 30 seconds or more: the router then enters recovery mode.</p>`}
         <p class="helper">Kept in memory for this session. Never saved to disk or included in logs.</p>
       </div>
       ${result}
@@ -493,7 +587,7 @@ function renderConnect() {
 
 function renderRoot() {
   const done = S.root.done && S.connection.is_root;
-  const deps = S.meta.dependencies.filter((d) => d.id === "paramiko" || d.id === "iperf3" || d.id === "openssl");
+  const deps = S.meta.dependencies || [];
   const depList = S.demo
     ? `<div class="callout info">Demo mode skips computer tools and does not run the root method.</div>`
     : `<ul class="checks">${deps.map((d) => `<li data-ok="${d.ok}">${d.ok ? ICON.check : ICON.alert}<span>${esc(d.label)} ${d.ok ? "ready" : "missing"}. ${esc(d.detail)}</span></li>`).join("")}</ul>`;
@@ -609,6 +703,73 @@ function chosenExtras() {
   return defaultExtras();
 }
 
+function timeZoneList() {
+  return Array.isArray(window.TIME_ZONES) ? window.TIME_ZONES : [];
+}
+
+function defaultTimeZone() {
+  const zones = timeZoneList();
+  let detected = "";
+  try { detected = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (_err) { /* ignore */ }
+  if (detected && zones.includes(detected)) return detected;
+  if (zones.includes("Etc/UTC")) return "Etc/UTC";
+  if (zones.includes("Etc/GMT")) return "Etc/GMT";
+  return zones[0] || "";
+}
+
+function timeZoneSelect(selected) {
+  const zones = timeZoneList();
+  if (!zones.includes(selected)) selected = defaultTimeZone();
+  const groups = new Map();
+  for (const zone of zones) {
+    const slash = zone.indexOf("/");
+    const group = slash > 0 ? zone.slice(0, slash) : "Other";
+    if (!groups.has(group)) groups.set(group, []);
+    groups.get(group).push(zone);
+  }
+  return Array.from(groups.entries()).map(([group, names]) =>
+    `<optgroup label="${esc(group)}">${names.map((zone) => {
+      const label = (group === "Other" ? zone : zone.slice(group.length + 1)).replace(/_/g, " ");
+      return `<option value="${esc(zone)}" ${zone === selected ? "selected" : ""}>${esc(label)}</option>`;
+    }).join("")}</optgroup>`
+  ).join("");
+}
+
+function screenSettingsFields() {
+  const unit = drafts.temp_unit === "f" ? "f" : "c";
+  const night = drafts.night_mode === true;
+  return `
+    <div class="field-row">
+      <div class="field">
+        <label class="label" for="temp-unit">Screen temperature unit</label>
+        <select class="input" id="temp-unit" data-draft="temp_unit">
+          <option value="f" ${unit === "f" ? "selected" : ""}>Fahrenheit</option>
+          <option value="c" ${unit === "c" ? "selected" : ""}>Celsius</option>
+        </select>
+      </div>
+      <div class="field">
+        <label class="label" for="timezone">Router time zone</label>
+        <select class="input" id="timezone" data-draft="timezone">${timeZoneSelect(drafts.timezone)}</select>
+      </div>
+    </div>
+    <p class="helper">The installer sets the router time zone after the reboot. The screen clock uses it. The temperature unit applies to the screen extras.</p>
+    <label class="check-line mt-14" for="night-mode">
+      <input id="night-mode" type="checkbox" data-draft="night_mode" ${night ? "checked" : ""} ${S.busy ? "disabled" : ""}>
+      <span>Turn off the screen at night</span>
+    </label>
+    ${night ? `<div class="field-row mt-14">
+      <div class="field">
+        <label class="label" for="night-start">Screen off at</label>
+        <input class="input" id="night-start" type="time" data-draft="night_start" value="${esc(drafts.night_start || "23:00")}" ${S.busy ? "disabled" : ""}>
+      </div>
+      <div class="field">
+        <label class="label" for="night-end">Screen on at</label>
+        <input class="input" id="night-end" type="time" data-draft="night_end" value="${esc(drafts.night_end || "07:00")}" ${S.busy ? "disabled" : ""}>
+      </div>
+    </div>
+    <p class="helper">Uses the router local time. If the start time is later than the end time, the screen stays off overnight. This applies when the screen extras are selected.</p>` : ""}`;
+}
+
 function renderExtras() {
   const options = S.extras.options || [];
   const selected = new Set(chosenExtras());
@@ -642,15 +803,158 @@ function renderExtras() {
   }).join("");
   return `
     <h1>Choose extras</h1>
-    <p class="lede">Optional packages for use after the first boot. LuCI and the screen packages are selected by default. You can change this later from Finish.</p>
+    <p class="lede">Optional packages for use after the first boot. LuCI and the screen packages are selected by default. The installer adds them after the reboot.</p>
     <div class="panel">
       <div class="extra-list">${rows}</div>
     </div>
-    <p class="small">Extras installed with apk live in the overlay and are lost on sysupgrade. Packages already in the image stay across upgrades.</p>
+    <p class="small">Extras installed with apk live in the overlay and are lost on sysupgrade. Packages already in the image stay across upgrades. Continue to Settings to choose the screen unit, time zone, root password and Wi-Fi.</p>
     ${errorBox(actionError)}
     <div class="actions">
       <button class="btn btn-primary" type="button" data-action="extras-save" ${S.busy ? "disabled" : ""}>Save extras and continue</button>
       <button class="btn btn-secondary" type="button" data-action="goto" data-target="prepare">Back to Backup and image</button>
+    </div>`;
+}
+
+function detectCountry() {
+  try {
+    const lang = (navigator.languages && navigator.languages[0]) || navigator.language || "";
+    const match = String(lang).match(/-([A-Za-z]{2})$/);
+    if (match) return match[1].toUpperCase();
+  } catch (_err) { /* ignore */ }
+  return "";
+}
+
+function resetSetupDrafts() {
+  drafts.temp_unit = "c";
+  drafts.night_mode = false;
+  drafts.night_start = "23:00";
+  drafts.night_end = "07:00";
+  drafts.timezone = defaultTimeZone();
+  drafts.root_password = "";
+  drafts.root_password_confirm = "";
+  drafts.wifi_enable = true;
+  drafts.wifi_band_mode = "combined";
+  drafts.wifi_ssid = "";
+  drafts.wifi_ssid_5g = "";
+  drafts.wifi_ssid_24g = "";
+  drafts.wifi_security = "sae-mixed";
+  drafts.wifi_key = "";
+  drafts.wifi_country = detectCountry();
+}
+
+function securityLabel(value) {
+  if (value === "sae") return "WPA3 only";
+  if (value === "psk2") return "WPA2 only";
+  return "WPA2 + WPA3 mixed";
+}
+
+function setupSummary() {
+  const st = S.setup || {};
+  if (!st.saved) return "Not saved yet";
+  const items = [];
+  items.push(`Screen: ${st.temp_unit === "f" ? "Fahrenheit" : "Celsius"}`);
+  if (st.night_mode) items.push(`Screen off at night: ${st.night_start || "23:00"} to ${st.night_end || "07:00"}`);
+  items.push(`Time zone: ${st.timezone || "router default"}`);
+  items.push("Root password: set");
+  if (st.wifi_enable) {
+    const country = st.wifi_country ? `, ${st.wifi_country}` : "";
+    if (st.wifi_band_mode === "separate") {
+      items.push(`Wi-Fi: ${st.wifi_ssid_24g} (2.4 GHz) and ${st.wifi_ssid_5g} (5 GHz), ${securityLabel(st.wifi_security)}${country}`);
+    } else {
+      items.push(`Wi-Fi: ${st.wifi_ssid} (2.4 + 5 GHz), ${securityLabel(st.wifi_security)}${country}`);
+    }
+  } else {
+    items.push("Wi-Fi: off");
+  }
+  return items.join(" · ");
+}
+
+function renderSetup() {
+  const st = S.setup || {};
+  const bandMode = drafts.wifi_band_mode === "separate" ? "separate" : "combined";
+  const security = ["sae-mixed", "sae", "psk2"].includes(drafts.wifi_security) ? drafts.wifi_security : "sae-mixed";
+  const wifiEnabled = drafts.wifi_enable !== false;
+  const savedPw = Boolean(st.saved && st.has_root_password);
+  const savedKey = Boolean(st.saved && st.has_wifi_key);
+  const ssidFields = bandMode === "separate"
+    ? `<div class="field-row">
+        <div class="field">
+          <label class="label" for="wifi-ssid-24g">2.4 GHz Wi-Fi name</label>
+          <input class="input" id="wifi-ssid-24g" type="text" maxlength="32" data-draft="wifi_ssid_24g" value="${esc(drafts.wifi_ssid_24g)}" placeholder="My Wi-Fi 2.4 GHz" ${S.busy ? "disabled" : ""}>
+        </div>
+        <div class="field">
+          <label class="label" for="wifi-ssid-5g">5 GHz Wi-Fi name</label>
+          <input class="input" id="wifi-ssid-5g" type="text" maxlength="32" data-draft="wifi_ssid_5g" value="${esc(drafts.wifi_ssid_5g)}" placeholder="My Wi-Fi 5 GHz" ${S.busy ? "disabled" : ""}>
+        </div>
+      </div>`
+    : `<div class="field">
+        <label class="label" for="wifi-ssid">Wi-Fi name</label>
+        <input class="input" id="wifi-ssid" type="text" maxlength="32" data-draft="wifi_ssid" value="${esc(drafts.wifi_ssid)}" placeholder="My Wi-Fi" ${S.busy ? "disabled" : ""}>
+      </div>`;
+  return `
+    <h1>Router settings</h1>
+    <p class="lede">These settings are applied automatically after OpenWrt starts. You do not need to open LuCI after the install.</p>
+    <div class="panel">
+      <div class="panel-head"><h2>Screen and clock</h2><span class="panel-step">After first boot</span></div>
+      ${screenSettingsFields()}
+    </div>
+    <div class="panel section-gap">
+      <div class="panel-head"><h2>Router access</h2><span class="panel-step">After first boot</span></div>
+      <div class="field-row">
+        <div class="field">
+          <label class="label" for="setup-root-password">OpenWrt root password</label>
+          <input class="input" id="setup-root-password" type="password" autocomplete="new-password" data-draft="root_password" value="${esc(drafts.root_password)}" placeholder="${savedPw ? "Saved. Leave blank to keep it." : "At least 8 characters"}" ${S.busy ? "disabled" : ""}>
+        </div>
+        <div class="field">
+          <label class="label" for="setup-root-password-confirm">Confirm root password</label>
+          <input class="input" id="setup-root-password-confirm" type="password" autocomplete="new-password" data-draft="root_password_confirm" value="${esc(drafts.root_password_confirm)}" placeholder="${savedPw ? "Repeat the new password" : "Repeat the password"}" ${S.busy ? "disabled" : ""}>
+        </div>
+      </div>
+      <p class="helper">The installer sets this password through LuCI at <span class="mono">http://192.168.1.1</span> after the reboot. Use it for LuCI and SSH as <span class="mono">root</span>.</p>
+      <div class="callout"><strong>If you forget the root password:</strong> hold the reset button on the router for at least 5 seconds while the router is on, then release it. OpenWrt erases the configuration (Wi-Fi, root password and these settings) and returns to defaults with an empty root password. Stock 4.0.8 stays in flash and is not touched.</div>
+    </div>
+    <div class="panel section-gap">
+      <div class="panel-head"><h2>Wi-Fi</h2><span class="panel-step">After first boot</span></div>
+      <label class="check-line" for="wifi-enable">
+        <input id="wifi-enable" type="checkbox" data-draft="wifi_enable" ${wifiEnabled ? "checked" : ""} ${S.busy ? "disabled" : ""}>
+        <span>Set up Wi-Fi after the install</span>
+      </label>
+      ${wifiEnabled ? `
+      <div class="field-row mt-14">
+        <div class="field">
+          <label class="label" for="wifi-band-mode">Wi-Fi bands</label>
+          <select class="input" id="wifi-band-mode" data-draft="wifi_band_mode" ${S.busy ? "disabled" : ""}>
+            <option value="combined" ${bandMode === "combined" ? "selected" : ""}>One name for 2.4 and 5 GHz</option>
+            <option value="separate" ${bandMode === "separate" ? "selected" : ""}>Separate names for 2.4 and 5 GHz</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="label" for="wifi-security">Wi-Fi security</label>
+          <select class="input" id="wifi-security" data-draft="wifi_security" ${S.busy ? "disabled" : ""}>
+            <option value="sae-mixed" ${security === "sae-mixed" ? "selected" : ""}>WPA2 + WPA3 mixed (recommended)</option>
+            <option value="sae" ${security === "sae" ? "selected" : ""}>WPA3 only</option>
+            <option value="psk2" ${security === "psk2" ? "selected" : ""}>WPA2 only (older devices)</option>
+          </select>
+        </div>
+      </div>
+      <p class="helper">WPA2 + WPA3 mixed works with old and new devices. WPA3 only is stronger, but older devices may not connect. WPA2 only is for older devices.</p>
+      ${ssidFields}
+      <div class="field mt-14">
+        <label class="label" for="wifi-key">Wi-Fi password</label>
+        <input class="input" id="wifi-key" type="password" autocomplete="new-password" data-draft="wifi_key" value="${esc(drafts.wifi_key)}" placeholder="${savedKey ? "Saved. Leave blank to keep it." : "8 to 63 characters"}" ${S.busy ? "disabled" : ""}>
+      </div>
+      <div class="field mt-14">
+        <label class="label" for="wifi-country">Wi-Fi country code (optional)</label>
+        <input class="input mono" id="wifi-country" type="text" maxlength="2" data-draft="wifi_country" value="${esc(drafts.wifi_country)}" placeholder="MX" ${S.busy ? "disabled" : ""}>
+        <p class="helper">Two letters, for example MX or US. It sets the channels and transmit power that your country allows. Leave empty to keep the router default.</p>
+      </div>
+      <p class="helper">5 GHz uses the main 5 GHz radio (HE80). The second 5 GHz radio (QCA9984) stays off.</p>
+      ` : `<p class="helper">Wi-Fi access points stay off. You can configure them later in LuCI.</p>`}
+    </div>
+    ${errorBox(actionError)}
+    <div class="actions">
+      <button class="btn btn-primary" type="button" data-action="setup-save" ${S.busy ? "disabled" : ""}>Save settings and continue</button>
+      <button class="btn btn-secondary" type="button" data-action="goto" data-target="extras" ${S.busy ? "disabled" : ""}>Back to Extras</button>
     </div>`;
 }
 
@@ -666,18 +970,17 @@ function selectedExtraLabels() {
 
 function renderInstall() {
   const img = S.image;
-  const extrasMissing = (S.extras.options || []).filter(
-    (o) => S.extras.selected.includes(o.id) && o.missing.length
-  );
   return `
     <h1>Review and install</h1>
-    <p class="lede">Check the details below. The installer writes OpenWrt to new UBI volumes, verifies both hashes, then renames the slots so the next boot uses OpenWrt.</p>
+    <p class="lede">Check the details below. The installer writes OpenWrt to new UBI volumes, verifies both hashes, then renames the slots so the next boot uses OpenWrt. After the reboot it applies your extras and settings automatically.</p>
+    ${hostNetworkWarning()}
     <div class="panel">
       <dl class="kv">
         <dt>Router</dt><dd>${esc(S.connection.host)} (stock 4.0.8, ${esc(S.connection.model || "AFi-ALN-R")})</dd>
         <dt>Image</dt><dd>${esc(img.filename || "")}<br><span class="mono">${esc(shortHash(img.sha256, 20))}</span></dd>
         <dt>Backup</dt><dd class="mono">${esc(S.backup.path || "—")}</dd>
         <dt>Extras after boot</dt><dd>${esc(selectedExtraLabels())}</dd>
+        <dt>Settings after boot</dt><dd>${esc(setupSummary())}</dd>
       </dl>
     </div>
     <h2>What the installer does</h2>
@@ -685,9 +988,9 @@ function renderInstall() {
       <li>Cuts <span class="mono">kernel</span> and <span class="mono">root</span> from the verified sysupgrade tar and uploads both to RAM.</li>
       <li>Creates <span class="mono">kernel_ow</span>, <span class="mono">rootfs_ow</span> and <span class="mono">rootfs_data</span>, writes them and checks the hashes read back from flash.</li>
       <li>Renames the slots, keeping stock as <span class="mono">kernel_stock</span> and <span class="mono">rootfs_stock</span>, then reboots.</li>
+      <li>After the reboot, sets the root password through LuCI, installs the selected extras, and applies the time zone, screen unit and night schedule, Wi-Fi and country code.</li>
     </ol>
     <div class="callout danger"><strong>Do not cut power during the write.</strong> A power loss or a failed slot rename can leave the router unbootable. Stock stays in flash for rollback, but recovery may need Ethernet and, in some cases, UART.</div>
-    ${extrasMissing.length ? `<p class="small">After first boot the installer can add: ${esc(extrasMissing.map((o) => o.label).join(", "))}.</p>` : ""}
     <div class="field mt-18">
       <label class="label" for="confirm-install">Type INSTALL to enable the button</label>
       <input class="input mono" id="confirm-install" type="text" autocomplete="off" spellcheck="false" data-draft="confirm" value="${esc(drafts.confirm)}" placeholder="INSTALL" ${S.busy ? "disabled" : ""}>
@@ -696,7 +999,7 @@ function renderInstall() {
     ${taskLine()}
     <div class="actions">
       <button class="btn btn-primary" type="button" data-action="install-request" id="install-btn" ${S.busy || localBusy || drafts.confirm.trim() !== "INSTALL" ? "disabled" : ""}>Write OpenWrt and reboot</button>
-      <button class="btn btn-secondary" type="button" data-action="goto" data-target="extras" ${S.busy ? "disabled" : ""}>Back to Extras</button>
+      <button class="btn btn-secondary" type="button" data-action="goto" data-target="setup" ${S.busy ? "disabled" : ""}>Back to Settings</button>
     </div>`;
 }
 
@@ -706,6 +1009,7 @@ function renderRestore() {
   return `
     <h1>Restore stock 4.0.8</h1>
     <p class="lede">Swap the active OpenWrt slots with the stock volumes kept in flash. The stock configuration in cfg and cfg2 returns as it was before the install.</p>
+    ${hostNetworkWarning()}
     <div class="panel">
       <dl class="kv">
         <dt>Router</dt><dd>${esc(S.connection.host)}</dd>
@@ -728,14 +1032,29 @@ function renderRestore() {
 
 function renderFinish() {
   if (S.mode === "restore") {
+    const verified = S.restore.verified;
+    const heading = verified === true ? "Stock 4.0.8 is back"
+      : verified === false ? "Restore could not be confirmed"
+      : S.busy ? "Waiting for stock 4.0.8" : "Stock 4.0.8 is starting";
+    const lede = verified === true ? "The router answered as stock 4.0.8 after the reboot."
+      : verified === false ? "The slots were swapped, but the router did not answer as stock 4.0.8 at 192.168.170.1 yet."
+      : "The router is rebooting into stock firmware. This takes 1-2 minutes.";
+    const resultBox = verified === true
+      ? `<div class="status-box success" role="status"><span class="status-icon">${ICON.check}</span><div><p class="status-title">Restore successful</p><p>${esc(S.restore.verify_message || "")}</p></div></div>`
+      : verified === false
+      ? `<div class="status-box failed" role="alert"><span class="status-icon">${ICON.alert}</span><div><p class="status-title">Restore not confirmed</p><p>${esc(S.restore.verify_message || "")}</p></div></div>`
+      : "";
     return `
-      <h1>Stock 4.0.8 is starting</h1>
-      <p class="lede">The router is rebooting into stock firmware. This takes 1-2 minutes.</p>
+      <h1>${heading}</h1>
+      <p class="lede">${lede}</p>
+      ${resultBox}
+      ${taskLine()}
       <div class="panel">
         <h2>What to expect</h2>
         <ul class="checks">
           <li>${ICON.check}<span>Stock starts at <span class="mono">192.168.170.1</span> or the LAN IP you configured before.</span></li>
           <li>${ICON.check}<span>cfg and cfg2 are back as they were before OpenWrt. Wi-Fi and admin passwords are the stock ones.</span></li>
+          <li>${ICON.check}<span>If you forgot the stock admin password, hold the reset button for about 10 seconds while the router is on, then release it. Stock starts the first-time setup again and asks for a new admin password. Wi-Fi settings return to default. Do not hold it for 30 seconds or more: the router then enters recovery mode.</span></li>
           <li>${ICON.check}<span>OpenWrt remains in kernel_ow and rootfs_ow. Keep them if you want to return.</span></li>
         </ul>
       </div>
@@ -743,47 +1062,63 @@ function renderFinish() {
       <div class="actions"><button class="btn btn-secondary" type="button" data-action="mode-restart">Start another task</button></div>`;
   }
   const selected = S.extras.selected || [];
-  const options = S.extras.options || [];
-  const pending = options.filter((o) => selected.includes(o.id) && o.status === "installable");
-  const extraSection = pending.length ? `
-    <div class="panel section-gap">
-      <div class="panel-head"><h2>Install selected extras</h2><span class="panel-step">After first boot</span></div>
-      <p class="small">Set a root password on OpenWrt first, then install: ${esc(pending.map((o) => o.label).join(", "))}.</p>
-      <div class="field-row">
-        <div class="field">
-          <label class="label" for="post-host">Router IP</label>
-          <input class="input" id="post-host" type="text" data-draft="post_host" value="${esc(drafts.post_host)}">
-        </div>
-        <div class="field">
-          <label class="label" for="root-password">OpenWrt root password</label>
-          <input class="input" id="root-password" type="password" autocomplete="off" data-draft="root_password" value="${esc(drafts.root_password)}" placeholder="${S.demo ? "Not needed in demo mode" : ""}">
-        </div>
-      </div>
-      ${(S.finish.post_installed || []).length ? `<div class="status-box"><span class="status-icon">${ICON.check}</span><div><p class="status-title">Extras installed</p><p class="small">${esc((S.finish.post_installed || []).join(", "))}</p></div></div>` : ""}
-      ${S.finish.post_error ? `<p class="field-error">${esc(S.finish.post_error)}</p>` : ""}
-      <div class="actions mt-8">
-        <button class="btn btn-primary" type="button" data-action="post-install" ${S.busy ? "disabled" : ""}>Install selected extras</button>
-      </div>
-    </div>` : "";
+  const st = S.setup || {};
+  const applied = S.finish.applied || [];
+  const postError = S.finish.post_error || "";
   const selectedNote = selected.length
     ? `Selected for after first boot: ${selectedExtraLabels()}.`
     : "No extras were selected for after first boot.";
+  const verified = S.install.verified;
+  const installBox = S.demo ? "" : verified === true
+    ? `<div class="status-box success" role="status"><span class="status-icon">${ICON.check}</span><div><p class="status-title">Install successful</p><p>${esc(S.install.verify_message || "")}</p></div></div>`
+    : verified === false
+    ? `<div class="status-box failed" role="alert"><span class="status-icon">${ICON.alert}</span><div><p class="status-title">Install not confirmed</p><p>${esc(S.install.verify_message || "")}</p></div></div>`
+    : "";
+  const installHeading = S.demo ? "Installation simulated"
+    : verified === true ? "OpenWrt is up"
+    : verified === false ? "Install could not be confirmed"
+    : "OpenWrt is installed";
+  const installLede = S.demo ? "This was a demo. No router was changed."
+    : verified === true ? "The router answered as OpenWrt after the reboot. OpenWrt runs at 192.168.1.1."
+    : verified === false ? "The slots were swapped, but the router did not answer as OpenWrt at 192.168.1.1 yet."
+    : "The router is rebooting. Wait 1-2 minutes, then connect a LAN port.";
+  const appliedBox = applied.length
+    ? `<div class="panel section-gap">
+        <div class="panel-head"><h2>Setup applied</h2><span class="panel-step">After first boot</span></div>
+        <ul class="checks">
+          ${applied.map((item) => `<li>${ICON.check}<span>${esc(item)}</span></li>`).join("")}
+        </ul>
+      </div>` : "";
+  const postPanel = postError
+    ? `<div class="status-box failed section-gap" role="alert"><span class="status-icon">${ICON.alert}</span><div><p class="status-title">Extras and settings were not fully applied</p><p>${esc(postError)}</p><p class="small">Check that the router answers at 192.168.1.1, then use Apply setup again. You do not need to reinstall.</p></div></div>`
+    : "";
+  const wifiNote = st.wifi_enable
+    ? (st.wifi_band_mode === "separate"
+      ? `The Wi-Fi networks are <span class="mono">${esc(st.wifi_ssid_24g)}</span> (2.4 GHz) and <span class="mono">${esc(st.wifi_ssid_5g)}</span> (5 GHz).`
+      : `The Wi-Fi network is <span class="mono">${esc(st.wifi_ssid)}</span> (2.4 and 5 GHz).`)
+    : "Wi-Fi stays off until you configure it in LuCI.";
+  const retryClass = postError || !applied.length ? "btn-primary" : "btn-secondary";
   return `
-    <h1>${S.demo ? "Installation simulated" : "OpenWrt is installed"}</h1>
-    <p class="lede">${S.demo ? "This was a demo. No router was changed." : "The router is rebooting. Wait 1-2 minutes, then connect a LAN port."}</p>
-    <div class="panel">
+    <h1>${installHeading}</h1>
+    <p class="lede">${installLede}</p>
+    ${installBox}
+    ${taskLine()}
+    ${postPanel}
+    ${appliedBox}
+    <div class="panel section-gap">
       <h2>Next steps</h2>
       <ul class="checks">
         <li>${ICON.check}<span>Connect a computer to any LAN port and open <span class="mono">http://192.168.1.1</span>.</span></li>
-        <li>${ICON.check}<span>Log in over SSH as <span class="mono">root</span> (empty password on first boot) and run <span class="mono">passwd</span>.</span></li>
+        <li>${ICON.check}<span>${wifiNote} Join it with the Wi-Fi password you chose in Settings.</span></li>
+        <li>${ICON.check}<span>Log in to LuCI or SSH as <span class="mono">root</span> with the password you chose in Settings.</span></li>
+        <li>${ICON.check}<span><strong>If you forget the root password:</strong> hold the reset button for at least 5 seconds while the router is on, then release it. OpenWrt erases the configuration (Wi-Fi, root password and settings) and returns to defaults with an empty root password. Stock 4.0.8 stays in flash and is not touched.</span></li>
         <li>${ICON.check}<span>Stock 4.0.8 stays in flash as kernel_stock and rootfs_stock for rollback.</span></li>
       </ul>
       <p class="small mt-14">${esc(selectedNote)}</p>
     </div>
-    ${extraSection}
-    ${taskLine()}
     ${errorBox(stepError("post-install"))}
     <div class="actions">
+      <button class="btn ${retryClass}" type="button" data-action="post-install" ${S.busy ? "disabled" : ""}>Apply setup again</button>
       <button class="btn btn-secondary" type="button" data-action="mode-restart" ${S.busy ? "disabled" : ""}>Start another task</button>
     </div>`;
 }
@@ -820,6 +1155,15 @@ function handleDraftEvent(event) {
     drafts[key] = target.checked;
   } else {
     drafts[key] = target.value;
+  }
+  if (currentStep === "setup" && (key === "wifi_enable" || key === "wifi_band_mode" || key === "night_mode")) {
+    if (key === "wifi_band_mode" && drafts.wifi_band_mode === "separate") {
+      if (!drafts.wifi_ssid_5g) drafts.wifi_ssid_5g = drafts.wifi_ssid || "";
+      if (!drafts.wifi_ssid_24g) drafts.wifi_ssid_24g = drafts.wifi_ssid || "";
+    } else if (key === "wifi_band_mode") {
+      if (!drafts.wifi_ssid) drafts.wifi_ssid = drafts.wifi_ssid_5g || drafts.wifi_ssid_24g || "";
+    }
+    renderWorkspace();
   }
   syncButtons();
 }
@@ -884,8 +1228,64 @@ workspace.addEventListener("click", async (event) => {
   }
   if (action === "extras-save") {
     await runAction("/api/extras", { selected: chosenExtras() }, () => {
+      currentStep = "setup";
+      actionError = "";
+    });
+    return;
+  }
+  if (action === "setup-save") {
+    if (drafts.night_mode) {
+      const timeRe = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+      const start = String(drafts.night_start || "").trim();
+      const end = String(drafts.night_end || "").trim();
+      if (!timeRe.test(start) || !timeRe.test(end)) {
+        actionError = "Night screen times must use HH:MM (for example 23:00)";
+        renderWorkspace();
+        showToast(actionError);
+        return;
+      }
+      if (start === end) {
+        actionError = "Night screen start and end times must be different";
+        renderWorkspace();
+        showToast(actionError);
+        return;
+      }
+    }
+    if (drafts.root_password || drafts.root_password_confirm) {
+      if (drafts.root_password.length < 8) {
+        actionError = "The root password must have at least 8 characters";
+        renderWorkspace();
+        showToast(actionError);
+        return;
+      }
+      if (drafts.root_password !== drafts.root_password_confirm) {
+        actionError = "The root password confirmation does not match";
+        renderWorkspace();
+        showToast(actionError);
+        return;
+      }
+    }
+    await runAction("/api/setup", {
+      temp_unit: drafts.temp_unit,
+      night_mode: Boolean(drafts.night_mode),
+      night_start: drafts.night_start,
+      night_end: drafts.night_end,
+      timezone: drafts.timezone,
+      root_password: drafts.root_password,
+      wifi_enable: drafts.wifi_enable,
+      wifi_band_mode: drafts.wifi_band_mode,
+      wifi_ssid: drafts.wifi_ssid,
+      wifi_ssid_5g: drafts.wifi_ssid_5g,
+      wifi_ssid_24g: drafts.wifi_ssid_24g,
+      wifi_security: drafts.wifi_security,
+      wifi_key: drafts.wifi_key,
+      wifi_country: drafts.wifi_country,
+    }, () => {
       currentStep = "install";
       actionError = "";
+      drafts.root_password = "";
+      drafts.root_password_confirm = "";
+      drafts.wifi_key = "";
     });
     return;
   }
@@ -898,20 +1298,14 @@ workspace.addEventListener("click", async (event) => {
     return;
   }
   if (action === "post-install") {
-    const selected = (S.extras.selected || []).filter((id) => {
-      const opt = (S.extras.options || []).find((o) => o.id === id);
-      return opt && opt.missing.length && opt.status === "installable";
-    });
-    await runAction("/api/post-install", {
-      host: drafts.post_host, password: drafts.root_password, selected,
-    });
+    await runAction("/api/post-install", { host: "192.168.1.1" });
     return;
   }
   if (action === "mode-restart") {
     drafts.confirm = "";
     drafts.consent = false;
-    drafts.root_password = "";
     drafts.extras = null;
+    resetSetupDrafts();
     drafts.backup_path = "";
     drafts.imageFile = null;
     drafts.password = "";
@@ -926,7 +1320,10 @@ async function switchMode(mode) {
   try {
     const data = await api("/api/mode", { mode });
     drafts.mode = mode;
+    drafts.host = "";
+    drafts.pc_ip = "";
     drafts.extras = null;
+    resetSetupDrafts();
     drafts.confirm = "";
     currentStep = "connect";
     applyState(data.state, true);
@@ -1043,7 +1440,10 @@ function openInstallModal() {
     title: "Write OpenWrt and reboot?",
     body,
     confirmLabel: "Write and reboot",
-    onConfirm: () => runAction("/api/install", { confirm: "INSTALL" }),
+    onConfirm: () => {
+      requestNotifications();
+      runAction("/api/install", { confirm: "INSTALL" });
+    },
   });
 }
 
@@ -1054,7 +1454,10 @@ function openRestoreModal() {
     title: "Restore stock 4.0.8?",
     body,
     confirmLabel: "Restore and reboot",
-    onConfirm: () => runAction("/api/restore", { confirm: "RESTORE" }),
+    onConfirm: () => {
+      requestNotifications();
+      runAction("/api/restore", { confirm: "RESTORE" });
+    },
   });
 }
 

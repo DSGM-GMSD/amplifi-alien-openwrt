@@ -1,14 +1,40 @@
 # AlienWRT Installer (developer preview)
 
 AlienWRT Installer is a local installer for the Ubiquiti AmpliFi Alien Router
-`AFi-ALN-R`. It runs a small Python server on `127.0.0.1` and opens a browser
-interface. Nothing is uploaded to a remote service.
+`AFi-ALN-R`. It runs a small local server (Go backend, with the original Python
+backend kept as a fallback) on `127.0.0.1` and opens a browser interface.
+Nothing is uploaded to a remote service.
 
 **Status:** developer preview. It is not published and it is not official
 OpenWrt support. Publish it only after the device support and BDF are accepted
 upstream. Do not use it on a router you cannot recover.
 
-## Run it
+## Run it (Go backend)
+
+Requirements: Go 1.23 or newer to build or run from source. The UI assets and
+`images/manifest.json` are embedded in the binary. SSH, SRP and package code use
+the Go standard library plus `golang.org/x/crypto/ssh`; no Python is needed.
+
+```sh
+cd installer
+go run .                       # random free port and opens the browser
+go run . --no-open --port 8765 # fixed port, do not open a browser
+go run . --image /path/to/openwrt-...-sysupgrade.bin
+```
+
+Build a Windows binary:
+
+```sh
+go build -o alien-installer.exe .
+```
+
+Flags: `--demo` simulates every step without contacting a router; `--image`
+uses a local sysupgrade image; `--no-open` disables the browser; `--port`
+selects a fixed port. The stock root step (only used on stock 4.0.8) still
+needs `iperf3` and `openssl` on `PATH`. The UI lists missing tools (`iperf3` for
+the Go backend). Future packaged builds can bundle these tools and the image.
+
+### Python backend (fallback)
 
 Requirements: Python 3.10 or newer. SSH steps need `paramiko`:
 
@@ -17,17 +43,8 @@ python -m pip install paramiko
 python installer/run.py
 ```
 
-Useful flags:
-
-```sh
-python installer/run.py --demo                 # simulate every step, no router contact
-python installer/run.py --no-open --port 8765  # do not open a browser, fixed port
-python installer/run.py --image /path/to/openwrt-...-sysupgrade.bin
-```
-
-The stock root step also needs `iperf3` and `openssl` on `PATH`. The UI lists
-which tools are missing. Future packaged builds can bundle these tools and the
-image.
+The Python entry point takes the same flags (`--demo`, `--no-open`, `--port`,
+`--image`).
 
 The verified image lives at `installer/images/<asset>` or is uploaded from the
 UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
@@ -45,6 +62,24 @@ UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
   are informational. `luci-mod-dashboard` and the community screen/fan
   packages are marked by default and can be installed after first boot. SQM
   kernel modules must be built into the image.
+- **Settings.** New step after Extras. It collects the screen temperature unit
+  (Celsius or Fahrenheit, default Celsius), an optional night screen-off
+  schedule (start and end time, router local time; off by default), router
+  time zone (the UI preselects the browser time zone and offers 445 zones from
+  LuCI), OpenWrt root password (with confirmation and a warning about the
+  physical reset button), and Wi-Fi: one SSID for 2.4 and 5 GHz or separate
+  SSIDs, WPA2 + WPA3 mixed (recommended), WPA3 only or WPA2 only, one
+  passphrase of 8-63 printable ASCII characters, and an optional two-letter
+  country code. Wi-Fi can also be left off for later in LuCI.
+- **Automatic post-install.** After the reboot, the installer sets the root
+  password through LuCI if the router still has an empty one, logs in over SSH,
+  installs the selected extras, sets the time zone, sets `temp_unit`,
+  `night_mode`, `night_start` and `night_end` in `/etc/config/alien-screen`
+  when the screen extra is selected, and configures the Wi-Fi APs
+  (`default_radio1` 5 GHz and `default_radio2` 2.4 GHz; the QCA9984 `radio0`
+  stays off). It checks that the SSIDs come up with `iw dev`.
+  Finish shows the applied items and an "Apply setup again" button if something
+  failed.
 - **Restore mode.** If `kernel_stock` and `rootfs_stock` exist on a running
   OpenWrt install, swaps the slots back and reboots into stock. It refuses to
   guess when the volume layout is unexpected.
@@ -52,19 +87,56 @@ UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
   space, UBI node resolution by name, typed confirmation (`INSTALL` /
   `RESTORE`), hash checks, and cleanup of new volumes on errors before the slot
   rename. Passwords stay in memory for the session and are redacted from logs.
+- **Host network check.** At startup the installer checks the active network
+  adapter and shows a warning when the computer uses a static IPv4 address
+  (Windows, macOS and Linux best effort). Stock 4.0.8 and OpenWrt use different
+  LAN subnets, so a static address can leave the computer without the router
+  or Internet after the reboot. Switch the adapter to automatic (DHCP) before
+  install or restore. A VPN, a proxy, a static DNS address or a second active
+  adapter can also block the new subnet; check them manually if the connection
+  fails after the reboot.
 
-Rollback to stock was tested on hardware. This installer UI and its HTTP API
-were tested in demo mode with a simulated end-to-end flow. Real install and
-restore calls have not been run through the installer yet.
+Rollback to stock was tested on hardware. The full flow also runs in demo
+mode. On 2026-12-21 a real install through the installer replaced stock 4.0.8
+with OpenWrt, which answered at `192.168.1.1` after the reboot. The first
+verification attempt timed out because SSH rejects an empty root password; the
+watcher now uses LuCI for this check and waits up to 6 minutes. Post-install
+extras, time zone, screen unit and Wi-Fi were tested against the running
+router on 2026-12-21 (`sae-mixed`, `sae` and `psk2`, combined and separate
+SSIDs; the test Wi-Fi settings were then reverted to the default disabled
+APs). Restore through the installer and a second full install with the
+automatic post-install have not been run end to end on hardware yet.
+
+The Go backend was checked on 2026-12-21 against the running OpenWrt router
+(SSH inspect and restore probe, time zone change and restore, screen unit
+Celsius/Fahrenheit, combined and separate Wi-Fi with `sae-mixed` and `sae`, and
+restoration of the original configuration), against a local SRP/SecretStream
+mock (caps=1 WebSocket session plus RPC calls), against the real image (SHA-256
+verification and kernel/root extraction), with OpenSSL cross-checking the
+generated filterdns packages, and with the stock `dns-filter-db-updater.sh` in
+an arm64 Docker container accepting the Go package. The full demo flow also
+runs through the Go HTTP API. The host network check was tested on Windows
+(DHCP adapter detected as automatic). The updated `alien-screen` daemon sent
+`"brightness":0`/`"nightMode":true` inside a night window and
+`"brightness":100`/`"nightMode":false` outside it; the LCD answered
+`"status":"ok"` to both. The complete install/restore flow and the stock root
+step have not been run end to end with the Go backend on hardware yet.
+
+The manifest points to `extras-2026.12.21-r2`. That `alien-screen` package
+includes the `temp_unit` option (Celsius/Fahrenheit) and the night screen-off
+schedule (`night_mode`, `night_start`, `night_end`).
 
 ## API and security notes
 
 - The server binds only to `127.0.0.1` on a random port.
 - Every API call requires a per-page token (`X-Alien-Token`) and the CSP blocks
   external resources. Fonts are bundled locally.
-- No password is written to disk or returned by `/api/state`. Router backups
-  contain raw configuration, so they are saved with user-only permissions and
-  must stay private.
+- Secrets (router passwords, the new root password and the Wi-Fi key) stay in
+  memory for the session, are redacted from logs, and are not returned by
+  `/api/state` or written to disk. `/api/state` only reports
+  `has_root_password` and `has_wifi_key` flags. Router backups contain raw
+  configuration, so they are saved with user-only permissions and must stay
+  private.
 - The root-method modules in `alien_installer/vendor/alienroot` are vendored
   from `DSGM-GMSD/amplifi-alien-root` (MIT) so the installer does not depend on
   a second checkout.
@@ -93,11 +165,15 @@ matching the LED band on the hardware. Space Grotesk (titles) and DM Sans
 
 ## Files
 
-- `run.py`: entry point.
+- Go backend: `main.go`, `server.go`, `engine.go`, `postinstall.go`,
+  `router.go`, `rooting.go`, `pkgs.go`, `srp.go`, `secretstream.go`, `ws.go`,
+  `webclient.go`, `manifest.go`, `hostnet.go`, `util.go`.
+- Python backend (fallback): `run.py` entry point.
 - `alien_installer/engine.py`: state machine and install/restore logic.
 - `alien_installer/router.py`: SSH, stock web login, UBI and device probes.
 - `alien_installer/rooting.py`: stock 4.0.8 root method orchestration.
 - `alien_installer/manifest.py`: image manifest and tar verification.
 - `alien_installer/server.py`: local HTTP API and static files.
-- `assets/`: `index.html`, `app.css`, `app.js`, fonts and favicon.
+- `assets/`: `index.html`, `app.css`, `app.js`, `zones.js` (time zone list
+  generated from LuCI `zoneinfo.uc`), fonts and favicon.
 - `images/manifest.json`: verified image and extras release data.

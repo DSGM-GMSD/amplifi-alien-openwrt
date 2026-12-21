@@ -6,7 +6,10 @@ import ipaddress
 import json
 import os
 import platform
+import re
+import shlex
 import shutil
+import socket
 import stat
 import subprocess
 import tempfile
@@ -26,7 +29,11 @@ from .router import (
     collect_tmp_free_kb,
     collect_volumes,
     has_paramiko,
+    https_answers,
     inspect_ssh,
+    local_ip_for,
+    luci_answers,
+    luci_set_password,
     stock_web_firmware,
     try_ssh_login,
     tcp_open,
@@ -51,8 +58,8 @@ class InstallerEngine:
         self.error: str | None = None
         self.mode = "install"
         self.mode_chosen = False
-        self.host = "192.168.1.1"
-        self.pc_ip = "192.168.1.50"
+        self.host = "192.168.170.1"
+        self.pc_ip = ""
         self._password = ""
         self.temp_dir = Path(tempfile.mkdtemp(prefix="alien-installer-"))
         self.connection = self._empty_connection()
@@ -60,12 +67,18 @@ class InstallerEngine:
         self.backup = {"done": False, "path": None, "files": [], "simulated": False}
         self.image = {"ready": False, "source": None, "error": None}
         self.extras = {"selected": self._default_extras(), "saved": False}
+        self.setup = self._default_setup()
         self.install = {
             "started": False, "completed": False, "rebooted": False,
             "failed": False, "message": None, "target_host": None,
+            "verified": None, "verify_message": None,
         }
-        self.restore = {"started": False, "completed": False, "message": None}
-        self.finish = {"post_installed": [], "post_error": None}
+        self.restore = {
+            "started": False, "completed": False, "message": None,
+            "verified": None, "verify_message": None,
+        }
+        self.finish = {"post_installed": [], "applied": [], "post_error": None}
+        self.host_network = self._detect_host_network()
         self._log("info", "AlienWRT Installer preview ready. No router has been contacted." if not demo
                   else "Demo mode: every action is simulated and no router is contacted.")
         if demo:
@@ -74,6 +87,33 @@ class InstallerEngine:
             self._load_initial_image(image_path)
 
     # ------------------------------------------------------------------ state
+    @staticmethod
+    def _default_setup() -> dict[str, Any]:
+        return {
+            "saved": False,
+            "temp_unit": "c",
+            "night_mode": False,
+            "night_start": "23:00",
+            "night_end": "07:00",
+            "timezone": "",
+            "root_password": "",
+            "wifi_enable": True,
+            "wifi_band_mode": "combined",
+            "wifi_ssid": "",
+            "wifi_ssid_5g": "",
+            "wifi_ssid_24g": "",
+            "wifi_security": "sae-mixed",
+            "wifi_key": "",
+            "wifi_country": "",
+        }
+
+    def _setup_public(self) -> dict[str, Any]:
+        public = {k: v for k, v in self.setup.items()
+                  if k not in ("root_password", "wifi_key")}
+        public["has_root_password"] = bool(self.setup.get("root_password"))
+        public["has_wifi_key"] = bool(self.setup.get("wifi_key"))
+        return public
+
     def _empty_connection(self) -> dict[str, Any]:
         return {
             "checked": False, "connected": False, "host": self.host,
@@ -154,6 +194,7 @@ class InstallerEngine:
             root_ok = bool(conn.get("is_root") and self.root["done"])
             prepare_ok = bool(self.backup["done"] and self.image.get("ready"))
             extras_ok = bool(self.extras["saved"])
+            setup_ok = bool(self.setup["saved"])
             install_ok = bool(self.install["completed"])
             defs = [
                 ("overview", "Start", self.mode_chosen, True),
@@ -161,7 +202,8 @@ class InstallerEngine:
                 ("root", "Root access", root_ok, connect_ok),
                 ("prepare", "Backup and image", prepare_ok, root_ok),
                 ("extras", "Extras", extras_ok, prepare_ok),
-                ("install", "Install", install_ok, prepare_ok and extras_ok),
+                ("setup", "Settings", setup_ok, prepare_ok and extras_ok),
+                ("install", "Install", install_ok, prepare_ok and extras_ok and setup_ok),
                 ("finish", "Finish", False, install_ok),
             ]
         else:
@@ -229,16 +271,146 @@ class InstallerEngine:
                         "size": release["size"], "url": release.get("url"),
                     },
                 },
+                "host_network": dict(self.host_network),
                 "connection": dict(self.connection),
                 "root": dict(self.root),
                 "backup": dict(self.backup),
                 "image": dict(self.image),
                 "extras": {**dict(self.extras), "options": self._extra_options()},
+                "setup": self._setup_public(),
                 "install": dict(self.install),
                 "restore": dict(self.restore),
                 "finish": dict(self.finish),
                 "logs": list(self.logs),
             }
+
+    @staticmethod
+    def _detect_host_network() -> dict[str, Any]:
+        info: dict[str, Any] = {
+            "supported": False, "interface": "", "ipv4": "", "gateway": "",
+            "static_ip": False, "source": "", "error": None,
+        }
+        system = platform.system()
+        try:
+            if system == "Windows":
+                script = (
+                    '[Console]::OutputEncoding=[System.Text.Encoding]::UTF8; '
+                    '$phys=@(Get-CimInstance Win32_NetworkAdapter -Filter "PhysicalAdapter=True AND NetConnectionStatus=2" | ForEach-Object {$_.Index}); '
+                    '$cfgs=@(Get-CimInstance Win32_NetworkAdapterConfiguration -Filter "IPEnabled=True" | Where-Object { $_.DefaultIPGateway -and (@($_.IPAddress | Where-Object { $_ -match \'^\\d+\\.\\d+\\.\\d+\\.\\d+$\' }).Count -gt 0) }); '
+                    '$pick=@($cfgs | Where-Object { $phys -contains $_.Index }); if ($pick.Count -eq 0) { $pick = $cfgs }; '
+                    '$pick | ForEach-Object { [pscustomobject]@{ Description=$_.Description; DHCPEnabled=[bool]$_.DHCPEnabled; '
+                    'IP=(@($_.IPAddress | Where-Object { $_ -match \'^\\d+\\.\\d+\\.\\d+\\.\\d+$\' })[0]); '
+                    'Gateway=(@($_.DefaultIPGateway | Where-Object { $_ -match \'^\\d+\\.\\d+\\.\\d+\\.\\d+$\' })[0]) } } | Select-Object -First 1 | ConvertTo-Json -Compress'
+                )
+                proc = subprocess.run(
+                    ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+                    capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=10,
+                )
+                if proc.returncode != 0:
+                    info["error"] = "Could not read the Windows network adapter state"
+                    return info
+                text = (proc.stdout or "").strip()
+                if not text or text == "null":
+                    info["error"] = "No active IPv4 adapter with a default gateway was found"
+                    return info
+                pick = json.loads(text)
+                info.update({
+                    "supported": True, "source": "windows",
+                    "interface": str(pick.get("Description") or ""),
+                    "ipv4": str(pick.get("IP") or pick.get("Ip") or ""),
+                    "gateway": str(pick.get("Gateway") or ""),
+                    "static_ip": not bool(pick.get("DHCPEnabled")),
+                })
+            elif system == "Darwin":
+                out = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True, timeout=8).stdout
+                iface = gateway = ""
+                for line in out.splitlines():
+                    s = line.strip()
+                    if s.startswith("interface:"):
+                        iface = s.split(":", 1)[1].strip()
+                    elif s.startswith("gateway:"):
+                        gateway = s.split(":", 1)[1].strip()
+                if iface:
+                    ip = subprocess.run(["ipconfig", "getifaddr", iface], capture_output=True, text=True, timeout=5).stdout.strip()
+                    packet = subprocess.run(["ipconfig", "getpacket", iface], capture_output=True, text=True, timeout=5)
+                    info.update(
+                        {"supported": True, "source": "darwin", "interface": iface, "ipv4": ip, "gateway": gateway}
+                    )
+                    if packet.returncode == 0 and packet.stdout.strip():
+                        info["static_ip"] = False
+                    elif ip:
+                        info["static_ip"] = True
+            elif system == "Linux":
+                routes = []
+                with open("/proc/net/route", encoding="utf-8", errors="replace") as fh:
+                    for line in fh:
+                        parts = line.split()
+                        if len(parts) >= 7 and parts[1] == "00000000":
+                            try:
+                                raw = bytes.fromhex(parts[2])
+                                if len(raw) == 4:
+                                    routes.append((int(parts[6]), parts[0], str(ipaddress.IPv4Address(raw[::-1]))))
+                            except Exception:  # noqa: BLE001
+                                continue
+                if not routes:
+                    info["error"] = "No active IPv4 default route was found"
+                    return info
+                _, iface, gateway = sorted(routes)[0]
+                ip = ""
+                try:
+                    out = subprocess.run(
+                        ["ip", "-4", "-o", "addr", "show", "dev", iface],
+                        capture_output=True, text=True, timeout=5,
+                    ).stdout
+                    match = re.search(r"inet\s+(\d+\.\d+\.\d+\.\d+)/", out)
+                    if match:
+                        ip = match.group(1)
+                except Exception:  # noqa: BLE001
+                    pass
+                dhcp = known = False
+                try:
+                    index = str(socket.if_nametoindex(iface))
+                    for path in Path("/run/systemd/netif/leases").glob("*"):
+                        if path.name == index or f"INTERFACE={iface}" in path.read_text(errors="replace"):
+                            dhcp = known = True
+                            break
+                except Exception:  # noqa: BLE001
+                    pass
+                if not known:
+                    for path in Path("/var/lib/dhcp").glob("dhclient*.leases"):
+                        try:
+                            if f'interface "{iface}"' in path.read_text(errors="replace"):
+                                dhcp = known = True
+                                break
+                        except Exception:  # noqa: BLE001
+                            pass
+                if not known and shutil.which("nmcli"):
+                    try:
+                        out = subprocess.run(
+                            ["nmcli", "-t", "-f", "NAME,DEVICE", "connection", "show", "--active"],
+                            capture_output=True, text=True, timeout=5,
+                        ).stdout
+                        for line in out.splitlines():
+                            parts = line.strip().split(":", 1)
+                            if len(parts) == 2 and parts[1] == iface:
+                                method = subprocess.run(
+                                    ["nmcli", "-g", "ipv4.method", "connection", "show", "id", parts[0]],
+                                    capture_output=True, text=True, timeout=5,
+                                ).stdout.strip()
+                                if method in ("manual", "auto"):
+                                    dhcp, known = method == "auto", True
+                                break
+                    except Exception:  # noqa: BLE001
+                        pass
+                info.update({
+                    "supported": known, "source": "linux", "interface": iface,
+                    "ipv4": ip, "gateway": gateway, "static_ip": known and not dhcp,
+                })
+                if not known:
+                    info["error"] = "Could not confirm whether this Linux connection uses DHCP"
+        except Exception as exc:  # noqa: BLE001
+            info["error"] = f"Could not check the host network settings: {exc}"
+        return info
 
     # -------------------------------------------------------------- validation
     @staticmethod
@@ -257,11 +429,18 @@ class InstallerEngine:
             self._require_idle()
             self.busy = True
             self.error = None
-            self.task = {"name": name, "state": "running", "error": None}
+            self.task = {"name": name, "state": "running", "error": None,
+                         "phase": "work", "message": None}
 
         def runner() -> None:
             try:
                 target()
+                if name in ("install", "restore") and not self.demo:
+                    self._watch_after_reboot(name)
+                elif name in ("install", "restore"):
+                    self._demo_watch_after_reboot(name)
+                if name == "install" and self.mode == "install":
+                    self._auto_post_install()
             except Exception as exc:  # noqa: BLE001
                 message = str(exc) or type(exc).__name__
                 self._log("error", message)
@@ -286,16 +465,23 @@ class InstallerEngine:
             self._require_idle()
             if mode != self.mode:
                 self.mode = mode
+                self.host = "192.168.170.1" if mode == "install" else "192.168.1.1"
+                self.pc_ip = ""
                 self.connection = self._empty_connection()
                 self.root = {"done": False, "method": None}
                 self.backup = {"done": False, "path": None, "files": [], "simulated": False}
                 self.extras = {"selected": self._default_extras(), "saved": False}
+                self.setup = self._default_setup()
                 self.install = {
                     "started": False, "completed": False, "rebooted": False,
                     "failed": False, "message": None, "target_host": None,
+                    "verified": None, "verify_message": None,
                 }
-                self.restore = {"started": False, "completed": False, "message": None}
-                self.finish = {"post_installed": [], "post_error": None}
+                self.restore = {
+                    "started": False, "completed": False, "message": None,
+                    "verified": None, "verify_message": None,
+                }
+                self.finish = {"post_installed": [], "applied": [], "post_error": None}
                 self.error = None
             self.mode_chosen = True
         self._log("info", f"Mode selected: {mode}")
@@ -304,16 +490,23 @@ class InstallerEngine:
         with self.lock:
             self._require_idle()
             self.mode_chosen = False
+            self.host = "192.168.170.1" if self.mode == "install" else "192.168.1.1"
+            self.pc_ip = ""
             self.connection = self._empty_connection()
             self.root = {"done": False, "method": None}
             self.backup = {"done": False, "path": None, "files": [], "simulated": False}
             self.extras = {"selected": self._default_extras(), "saved": False}
+            self.setup = self._default_setup()
             self.install = {
                 "started": False, "completed": False, "rebooted": False,
                 "failed": False, "message": None, "target_host": None,
+                "verified": None, "verify_message": None,
             }
-            self.restore = {"started": False, "completed": False, "message": None}
-            self.finish = {"post_installed": [], "post_error": None}
+            self.restore = {
+                "started": False, "completed": False, "message": None,
+                "verified": None, "verify_message": None,
+            }
+            self.finish = {"post_installed": [], "applied": [], "post_error": None}
             self.error = None
             self.task = None
             self._password = ""
@@ -324,7 +517,17 @@ class InstallerEngine:
         with self.lock:
             self._require_idle()
             host = self._check_ipv4(payload.get("host") or self.host, "router")
-            pc_ip = self._check_ipv4(payload.get("pc_ip") or self.pc_ip, "computer")
+            raw_pc_ip = payload.get("pc_ip") or self.pc_ip
+            if not raw_pc_ip and not self.demo:
+                raw_pc_ip = local_ip_for(host) or ""
+            if not raw_pc_ip:
+                if not self.demo:
+                    raise InstallerError(
+                        "Could not detect the computer LAN IP used to reach the router. "
+                        "Enter the Computer LAN IP and try again."
+                    )
+                raw_pc_ip = "192.168.1.50"
+            pc_ip = self._check_ipv4(raw_pc_ip, "computer")
             password = str(payload.get("password") or "")
             if not self.demo and not password:
                 raise InstallerError("Enter the router admin or root password")
@@ -431,6 +634,22 @@ class InstallerEngine:
                 )
             else:
                 hint = web_error or detail or "Port 22 and HTTPS are not reachable"
+            if self.mode == "install":
+                if host != "192.168.170.1" and https_answers("192.168.170.1"):
+                    hint = (
+                        "Stock 4.0.8 uses 192.168.170.1 and it answers on this "
+                        f"network. Use 192.168.170.1 as the Router IP. Detail: {hint}"
+                    )
+                elif host == "192.168.1.1":
+                    hint = (
+                        "Stock 4.0.8 uses 192.168.170.1. OpenWrt uses 192.168.1.1. "
+                        f"Check the Router IP. Detail: {hint}"
+                    )
+            elif host != "192.168.1.1" and https_answers("192.168.1.1"):
+                hint = (
+                    "OpenWrt uses 192.168.1.1 and it answers on this network. "
+                    f"Use 192.168.1.1 as the Router IP. Detail: {hint}"
+                )
             raise InstallerError(
                 f"Could not connect to the router at {host}. Check the LAN cable, IP, "
                 f"password and firewall. Detail: {hint}"
@@ -704,9 +923,135 @@ class InstallerEngine:
             if item not in clean:
                 clean.append(item)
         with self.lock:
+            self._require_idle()
             self.extras["selected"] = clean
             self.extras["saved"] = True
-        self._log("info", "Extras saved: " + (", ".join(clean) if clean else "none"))
+        self._log("info", f"Extras saved: {', '.join(clean) if clean else 'none'}")
+
+    # ----------------------------------------------------------------- setup
+    @staticmethod
+    def _valid_ssid(value: Any, label: str) -> str:
+        ssid = str(value or "")
+        if not ssid.strip():
+            raise InstallerError(f"Enter the {label}")
+        if len(ssid.encode("utf-8")) > 32:
+            raise InstallerError(f"The {label} must be 32 bytes or fewer")
+        if any(ord(ch) < 32 for ch in ssid):
+            raise InstallerError(f"The {label} must be one line")
+        return ssid
+
+    @staticmethod
+    def _valid_wifi_key(value: Any) -> str:
+        key = str(value or "")
+        if not 8 <= len(key) <= 63:
+            raise InstallerError("The Wi-Fi password must have 8 to 63 characters")
+        if any(ord(ch) < 32 or ord(ch) > 126 for ch in key):
+            raise InstallerError("Use only printable ASCII characters in the Wi-Fi password")
+        return key
+
+    def save_setup(self, payload: dict[str, Any]) -> None:
+        with self.lock:
+            self._require_idle()
+            current = dict(self.setup)
+        raw_unit = payload.get("temp_unit")
+        temp_unit = str(raw_unit if raw_unit is not None else current["temp_unit"]).strip().lower()
+        if temp_unit not in ("f", "c"):
+            raise InstallerError("Temperature unit must be f or c")
+        if "night_mode" in payload:
+            night_mode = bool(payload.get("night_mode"))
+        else:
+            night_mode = bool(current.get("night_mode", False))
+        raw_start = payload.get("night_start", current.get("night_start", "23:00"))
+        raw_end = payload.get("night_end", current.get("night_end", "07:00"))
+        night_start = str(raw_start if raw_start is not None else "23:00").strip() or "23:00"
+        night_end = str(raw_end if raw_end is not None else "07:00").strip() or "07:00"
+        clock_re = r"(?:[01]\d|2[0-3]):[0-5]\d"
+        if not re.fullmatch(clock_re, night_start) or not re.fullmatch(clock_re, night_end):
+            raise InstallerError("Night screen times must use HH:MM (for example 23:00)")
+        if night_mode and night_start == night_end:
+            raise InstallerError("Night screen start and end times must be different")
+        raw_tz = payload.get("timezone")
+        timezone_name = str(raw_tz if raw_tz is not None else current["timezone"]).strip()
+        if timezone_name and (len(timezone_name) > 64 or not re.fullmatch(
+                r"[A-Za-z0-9_+\-]+(?:/[A-Za-z0-9_+\-]+)*", timezone_name)):
+            raise InstallerError("Invalid time zone name")
+        password = str(payload.get("root_password") or "")
+        if not password:
+            password = current["root_password"]
+        if not password:
+            raise InstallerError("Enter a root password for OpenWrt")
+        if len(password) < 8:
+            raise InstallerError("The root password must have at least 8 characters")
+        if "\n" in password or "\r" in password:
+            raise InstallerError("The root password must be one line")
+        if "wifi_enable" in payload:
+            wifi_enable = bool(payload.get("wifi_enable"))
+        else:
+            wifi_enable = bool(current["wifi_enable"])
+        band_mode = str(payload.get("wifi_band_mode") or current["wifi_band_mode"] or "combined")
+        if band_mode not in ("combined", "separate"):
+            raise InstallerError("Wi-Fi bands must be combined or separate")
+        security = str(payload.get("wifi_security") or current["wifi_security"] or "sae-mixed")
+        if security not in ("sae-mixed", "sae", "psk2"):
+            raise InstallerError("Choose a supported Wi-Fi security mode")
+        raw_country = payload.get("wifi_country")
+        if raw_country is None:
+            raw_country = current["wifi_country"]
+        country = str(raw_country or "").strip().upper()
+        if country and not re.fullmatch(r"[A-Z]{2}", country):
+            raise InstallerError("Enter a two-letter Wi-Fi country code, for example MX")
+        if wifi_enable:
+            if band_mode == "combined":
+                ssid = self._valid_ssid(payload.get("wifi_ssid"), "Wi-Fi name")
+                ssid_5g = ssid
+                ssid_24g = ssid
+            else:
+                ssid_5g = self._valid_ssid(payload.get("wifi_ssid_5g"), "5 GHz Wi-Fi name")
+                ssid_24g = self._valid_ssid(payload.get("wifi_ssid_24g"), "2.4 GHz Wi-Fi name")
+                ssid = ""
+            raw_key = payload.get("wifi_key") or current["wifi_key"]
+            if not raw_key:
+                raise InstallerError("Enter a Wi-Fi password (8 to 63 characters)")
+            key = self._valid_wifi_key(raw_key)
+        else:
+            ssid = ssid_5g = ssid_24g = ""
+            raw_key = payload.get("wifi_key") or current["wifi_key"]
+            key = self._valid_wifi_key(raw_key) if raw_key else ""
+        with self.lock:
+            self._require_idle()
+            self.setup = {
+                "saved": True,
+                "temp_unit": temp_unit,
+                "night_mode": night_mode,
+                "night_start": night_start,
+                "night_end": night_end,
+                "timezone": timezone_name,
+                "root_password": password,
+                "wifi_enable": wifi_enable,
+                "wifi_band_mode": band_mode,
+                "wifi_ssid": ssid,
+                "wifi_ssid_5g": ssid_5g,
+                "wifi_ssid_24g": ssid_24g,
+                "wifi_security": security,
+                "wifi_key": key,
+                "wifi_country": country,
+            }
+        detail = f"Settings saved. Screen unit: {temp_unit.upper()}"
+        if night_mode:
+            detail += f". Screen off at night: {night_start} to {night_end}"
+        if timezone_name:
+            detail += f". Time zone: {timezone_name}"
+        if wifi_enable:
+            if band_mode == "combined":
+                detail += f". Wi-Fi: '{ssid}' on 2.4 and 5 GHz ({security})"
+            else:
+                detail += f". Wi-Fi: 2.4 GHz '{ssid_24g}', 5 GHz '{ssid_5g}' ({security})"
+            if country:
+                detail += f", country {country}"
+        else:
+            detail += ". Wi-Fi stays off"
+        detail += ". Root password saved for the first login."
+        self._log("info", detail)
 
     # ---------------------------------------------------------------- install
     def install_router(self, payload: dict[str, Any]) -> None:
@@ -726,9 +1071,12 @@ class InstallerEngine:
                 raise InstallerError("A verified image is required")
             if not self.extras["saved"]:
                 raise InstallerError("Save the extras choice first")
+            if not self.setup["saved"]:
+                raise InstallerError("Save the router settings first")
             self.install.update({
                 "started": True, "completed": False, "rebooted": False,
                 "failed": False, "message": None, "target_host": self.host,
+                "verified": None, "verify_message": None,
             })
         if self.demo:
             self._start_task("install", self._demo_install)
@@ -785,12 +1133,30 @@ class InstallerEngine:
             for needed in ("kernel", "rootfs", "kernel_recovery", "rootfs_recovery"):
                 if needed not in names:
                     raise InstallerError(f"Required stock volume '{needed}' is missing")
-            for conflict in ("kernel_ow", "rootfs_ow", "rootfs_data", "kernel_stock"):
+            for conflict in ("kernel_stock", "rootfs_stock"):
                 if conflict in names:
                     raise InstallerError(
                         f"Volume '{conflict}' already exists. This router has a previous "
-                        "install or a changed layout. Use Restore stock or inspect it first."
+                        "install or a changed layout. Inspect it first."
                     )
+            leftovers = [
+                name for name in ("kernel_ow", "rootfs_ow", "rootfs_data")
+                if name in names
+            ]
+            if leftovers:
+                self._log(
+                    "warn",
+                    "Removing the previous OpenWrt volumes ("
+                    + ", ".join(leftovers)
+                    + "). Their settings and overlay are lost.",
+                )
+                for name in ("rootfs_data", "rootfs_ow", "kernel_ow"):
+                    if name in names:
+                        self._run_checked(
+                            ssh, f"ubirmvol /dev/ubi0 -N {name}", f"Remove {name}"
+                        )
+                volumes = collect_volumes(ssh)
+                names = set(volumes["names"])
             ubi = volumes["ubi"]
             avail = int(ubi.get("avail_eraseblocks", 0))
             eb = int(ubi.get("eraseblock_size", 131072))
@@ -837,10 +1203,11 @@ class InstallerEngine:
             script = (
                 "for v in kernel_ow rootfs_ow rootfs_data; do "
                 " for d in /sys/class/ubi/ubi0_*; do "
-                "  [ \"$(cat $d/name 2>/dev/null)\" = \"$v\" ] && "
+                "  if [ \"$(cat $d/name 2>/dev/null)\" = \"$v\" ]; then "
                 "   echo \"$v /dev/$(basename $d)\"; "
+                "  fi; "
                 " done; "
-                "done"
+                "done; true"
             )
             out = self._run_checked(ssh, script, "Resolve UBI device nodes")
             nodes = {}
@@ -921,7 +1288,10 @@ class InstallerEngine:
                 raise InstallerError("Connect with OpenWrt root SSH first")
             if self.connection["platform"] != "openwrt":
                 raise InstallerError("Restore needs OpenWrt running on the router")
-            self.restore.update({"started": True, "completed": False, "message": None})
+            self.restore.update({
+                "started": True, "completed": False, "message": None,
+                "verified": None, "verify_message": None,
+            })
             self.error = None
         if self.demo:
             self._start_task("restore", self._demo_restore)
@@ -981,35 +1351,314 @@ class InstallerEngine:
         finally:
             ssh.close()
 
+    # --------------------------------------------------------- reboot watcher
+    def _mark_verified(self, name: str, ok: bool | None, message: str | None) -> None:
+        with self.lock:
+            target = self.install if name == "install" else self.restore
+            target["verified"] = ok
+            target["verify_message"] = message
+
+    @staticmethod
+    def _probe_after_reboot(name: str) -> bool:
+        if name == "restore":
+            return https_answers("192.168.170.1", 443)
+        # Fresh OpenWrt has no SSH password yet, so SSH login with an empty
+        # password fails. LuCI over HTTP is up as soon as the system boots.
+        if luci_answers("192.168.1.1"):
+            return True
+        ssh, _detail = try_ssh_login("192.168.1.1", "", usernames=("root",), timeout=4.0)
+        if ssh is None:
+            return False
+        try:
+            return inspect_ssh(ssh)["platform"] == "openwrt"
+        except Exception:  # noqa: BLE001
+            return False
+        finally:
+            ssh.close()
+
+    def _watch_after_reboot(self, name: str) -> None:
+        host = "192.168.1.1" if name == "install" else "192.168.170.1"
+        label = "OpenWrt" if name == "install" else "stock 4.0.8"
+        with self.lock:
+            self.task.update({
+                "phase": "verify",
+                "message": f"Waiting for {label} at {host}. The router reboots in 1-2 minutes.",
+            })
+        self._log("info", f"Watching {host} for {label} after the reboot (up to 6 minutes)")
+        deadline = time.monotonic() + 360
+        ready = False
+        while time.monotonic() < deadline:
+            time.sleep(4)
+            if self._probe_after_reboot(name):
+                ready = True
+                break
+        if ready:
+            message = (
+                f"OpenWrt answered at {host} after the reboot. The install succeeded."
+                if name == "install" else
+                f"Stock 4.0.8 answered at {host} after the reboot. The restore succeeded."
+            )
+            self._mark_verified(name, True, message)
+            self._log("ok", message)
+            return
+        address = "192.168.1.1" if name == "install" else "192.168.170.1"
+        message = (
+            f"{label} did not answer at {address} within 6 minutes. Check the LAN cable and "
+            "the computer IP; it should get a new DHCP address. The router may still be "
+            "booting: check the router, then run Check connection on the Connect page."
+        )
+        self._mark_verified(name, False, message)
+        raise InstallerError(message)
+
+    def _demo_watch_after_reboot(self, name: str) -> None:
+        host = "192.168.1.1" if name == "install" else "192.168.170.1"
+        label = "OpenWrt" if name == "install" else "stock 4.0.8"
+        with self.lock:
+            self.task.update({
+                "phase": "verify",
+                "message": f"Waiting for {label} at {host} (simulated).",
+            })
+        self._log("info", f"Watching {host} for {label} (simulated)")
+        time.sleep(1.5)
+        message = f"{label} answered at {host} (simulated)."
+        self._mark_verified(name, True, message)
+        self._log("ok", message)
+
     # ----------------------------------------------------------- post install
+    def _applied_items(self, selected: list[str], setup: dict[str, Any]) -> list[str]:
+        items: list[str] = []
+        if selected:
+            labels = {o["id"]: o["label"] for o in self._extra_options()}
+            items.append("Extras: " + ", ".join(labels.get(x, x) for x in selected))
+        if "screen" in selected:
+            unit = setup.get("temp_unit", "c")
+            items.append(
+                "Screen temperature unit: " + ("Fahrenheit" if unit == "f" else "Celsius")
+            )
+            if setup.get("night_mode"):
+                items.append(
+                    f"Screen off at night: {setup.get('night_start', '23:00')} to "
+                    f"{setup.get('night_end', '07:00')} (router time)"
+                )
+        if setup.get("timezone"):
+            items.append(f"Time zone: {setup['timezone']}")
+        items.append("Root password: set")
+        if setup.get("wifi_enable"):
+            security = setup.get("wifi_security") or "sae-mixed"
+            if setup.get("wifi_band_mode") == "separate":
+                items.append(
+                    f"Wi-Fi: {setup.get('wifi_ssid_24g')} (2.4 GHz) and "
+                    f"{setup.get('wifi_ssid_5g')} (5 GHz), {security}"
+                )
+            else:
+                items.append(
+                    f"Wi-Fi: {setup.get('wifi_ssid')} (2.4 + 5 GHz), {security}"
+                )
+            if setup.get("wifi_country"):
+                items.append(f"Wi-Fi country: {setup['wifi_country']}")
+        else:
+            items.append("Wi-Fi: not configured")
+        return items
+
     def post_install(self, payload: dict[str, Any]) -> None:
         with self.lock:
             self._require_idle()
             if self.mode != "install" or not self.install["completed"]:
                 raise InstallerError("Finish the OpenWrt install first")
             host = self._check_ipv4(payload.get("host") or "192.168.1.1", "router")
-            password = str(payload.get("password") or "")
+            password = str(payload.get("password") or self.setup.get("root_password") or "")
             if not self.demo and not password:
                 raise InstallerError("Enter the OpenWrt root password")
             selected = list(payload.get("selected") or self.extras["selected"])
             valid = {o["id"] for o in self._extra_options() if o["status"] == "installable"}
             selected = [x for x in selected if x in valid]
+            setup = dict(self.setup)
             self.finish["post_error"] = None
+            self.finish["applied"] = []
         if self.demo:
-            self._start_task("post-install", lambda: self._demo_post_install(selected))
+            self._start_task("post-install", lambda: self._demo_post_install(selected, setup))
         else:
-            self._start_task("post-install", lambda: self._real_post_install(host, password, selected))
+            self._start_task(
+                "post-install",
+                lambda: self._real_post_install(host, password, selected, setup),
+            )
 
-    def _demo_post_install(self, selected: list[str]) -> None:
+    def _auto_post_install(self) -> None:
+        with self.lock:
+            if not self.setup.get("saved"):
+                raise InstallerError("No settings were saved. Go back to Settings and save them.")
+            selected = list(self.extras["selected"])
+            valid = {o["id"] for o in self._extra_options() if o["status"] == "installable"}
+            selected = [x for x in selected if x in valid]
+            setup = dict(self.setup)
+            password = setup.get("root_password") or ""
+            self.finish["post_error"] = None
+            self.finish["applied"] = []
+            self.task.update({
+                "phase": "post-install",
+                "message": "Configuring OpenWrt after the reboot: extras, Wi-Fi, time zone and screen.",
+            })
+        if self.demo:
+            time.sleep(0.8)
+            self._demo_post_install(selected, setup)
+            return
+        if not password:
+            raise InstallerError("No root password saved. Go back to Settings and enter one.")
+        self._log("info", "Installing extras and applying the saved settings after the reboot")
+        try:
+            self._real_post_install("192.168.1.1", password, selected, setup)
+        except Exception as exc:
+            with self.lock:
+                self.finish["post_error"] = str(exc) or type(exc).__name__
+            raise
+
+    def _demo_post_install(self, selected: list[str],
+                           setup: dict[str, Any] | None = None) -> None:
         for extra in selected:
             self._log("info", f"Installing extra '{extra}' (simulated)")
             time.sleep(0.5)
         with self.lock:
             self.finish["post_installed"] = selected
-        self._log("ok", "Selected extras installed (simulated)")
+            self.finish["applied"] = self._applied_items(selected, setup or self.setup)
+        self._log("ok", "Selected extras and settings applied (simulated)")
 
-    def _real_post_install(self, host: str, password: str, selected: list[str]) -> None:
-        ssh = RouterSSH(host, "root", password, timeout=10).connect()
+    def _connect_post_install(self, host: str, password: str) -> RouterSSH:
+        ssh, detail = try_ssh_login(host, password, usernames=("root",))
+        if ssh is not None:
+            return ssh
+        self._log("info", "SSH login with the entered password failed. Checking LuCI for an empty root password")
+        try:
+            if luci_set_password(host, "root", password):
+                self._log("ok", "Root password set through LuCI")
+                detail = None
+        except Exception as exc:  # noqa: BLE001
+            self._log("info", f"LuCI password setup was not available: {exc}")
+        deadline = time.monotonic() + 300
+        waited = 0
+        while time.monotonic() < deadline:
+            time.sleep(5)
+            waited += 5
+            ssh, detail = try_ssh_login(host, password, usernames=("root",), timeout=10.0)
+            if ssh is not None:
+                return ssh
+            if detail and "Authentication" in detail:
+                break
+            if waited % 30 == 0:
+                self._log("info", f"Waiting for SSH on {host} ({waited} s)")
+        raise InstallerError(
+            "SSH root login failed on the router. Check the OpenWrt root password. "
+            f"Detail: {detail or 'no answer on port 22'}"
+        )
+
+    def _apply_timezone(self, ssh: RouterSSH, zonename: str) -> None:
+        _rc, out, _err = ssh.run(
+            "cat /usr/share/ucode/luci/zoneinfo.uc 2>/dev/null || true", timeout=15
+        )
+        match = re.search(r"'" + re.escape(zonename) + r"'\s*:\s*'([^']+)'", out or "")
+        if not match:
+            raise InstallerError(
+                f"Time zone '{zonename}' was not found on the router. Choose another zone."
+            )
+        posix_tz = match.group(1)
+        script = (
+            f"uci set {shlex.quote('system.@system[0].timezone=' + posix_tz)}; "
+            f"uci set {shlex.quote('system.@system[0].zonename=' + zonename)}; "
+            "uci commit system; /etc/init.d/system reload"
+        )
+        self._run_checked(ssh, script, "Set router time zone")
+        self._log("ok", f"Router time zone set to {zonename} ({posix_tz})")
+
+    def _apply_screen_settings(self, ssh: RouterSSH, setup: dict[str, Any]) -> None:
+        _rc, existing, _err = ssh.run(
+            "cat /etc/config/alien-screen 2>/dev/null || true", timeout=10
+        )
+        match = re.search(r"option\s+led\s+['\"]?(\d+)", existing or "")
+        led = match.group(1) if match else "0"
+        temp_unit = setup.get("temp_unit") or "c"
+        night_mode = "1" if setup.get("night_mode") else "0"
+        night_start = setup.get("night_start") or "23:00"
+        night_end = setup.get("night_end") or "07:00"
+        content = (
+            "config alien-screen 'settings'\n"
+            f"\toption led '{led}'\n"
+            f"\toption temp_unit '{temp_unit}'\n"
+            f"\toption night_mode '{night_mode}'\n"
+            f"\toption night_start '{night_start}'\n"
+            f"\toption night_end '{night_end}'\n"
+        )
+        ssh.upload_bytes(content.encode("utf-8"), "/tmp/alien-screen.conf", timeout=30)
+        script = (
+            "mkdir -p /etc/config && mv /tmp/alien-screen.conf /etc/config/alien-screen && "
+            "/etc/init.d/alien-screen enable && /etc/init.d/alien-screen restart && sleep 2 && "
+            "ubus call service list '{\"name\":\"alien-screen\"}' | grep -q '\"running\": true'"
+        )
+        self._run_checked(ssh, script, "Apply screen settings", timeout=60)
+        msg = f"Screen temperature unit set to {temp_unit.upper()}"
+        if night_mode == "1":
+            msg += f"; screen off at night {night_start} to {night_end}"
+        self._log("ok", msg)
+
+    def _apply_wifi(self, ssh: RouterSSH, setup: dict[str, Any]) -> None:
+        if not setup.get("wifi_enable"):
+            self._log("info", "Wi-Fi setup skipped; access points stay off")
+            return
+        band_mode = setup.get("wifi_band_mode") or "combined"
+        if band_mode == "combined":
+            ssid_5g = ssid_24g = setup.get("wifi_ssid") or ""
+        else:
+            ssid_5g = setup.get("wifi_ssid_5g") or ""
+            ssid_24g = setup.get("wifi_ssid_24g") or ""
+        security = setup.get("wifi_security") or "sae-mixed"
+        encryption, pmf = {
+            "sae-mixed": ("sae-mixed", "1"),
+            "sae": ("sae", "2"),
+            "psk2": ("psk2", "0"),
+        }[security]
+        key = setup.get("wifi_key") or ""
+        country = setup.get("wifi_country") or ""
+        args: list[str] = []
+
+        def set_opt(config: str, option: str, value: str) -> None:
+            args.append("uci set " + shlex.quote(f"wireless.{config}.{option}={value}"))
+
+        for radio, ssid in (("default_radio1", ssid_5g), ("default_radio2", ssid_24g)):
+            set_opt(radio, "ssid", ssid)
+            set_opt(radio, "encryption", encryption)
+            set_opt(radio, "key", key)
+            set_opt(radio, "ieee80211w", pmf)
+            set_opt(radio, "disabled", "0")
+            if country:
+                set_opt(radio.replace("default_", ""), "country", country)
+        set_opt("default_radio0", "disabled", "1")
+        script = (
+            "; ".join(args) + "; uci commit wireless; wifi reload; sleep 6; iw dev"
+        )
+        self._log("info", "Applying Wi-Fi settings to the 5 GHz and 2.4 GHz radios")
+        rc, out, err = ssh.run(script, timeout=90)
+        if rc != 0:
+            detail = (err or out or "").strip().splitlines()
+            raise InstallerError(
+                "Wi-Fi configuration failed: " + (detail[-1] if detail else str(rc))
+            )
+        expected = {ssid_5g, ssid_24g}
+        missing = [s for s in expected if f"ssid {s}" not in (out or "")]
+        if missing:
+            rc, out, _err = ssh.run("sleep 6; iw dev", timeout=30)
+            missing = [s for s in expected if f"ssid {s}" not in (out or "")]
+        if missing:
+            raise InstallerError(
+                "The Wi-Fi access points did not start for: " + ", ".join(missing)
+                + ". Check the Wi-Fi settings in LuCI."
+            )
+        if band_mode == "combined":
+            self._log("ok", f"Wi-Fi configured: '{ssid_5g}' on 2.4 and 5 GHz ({security})")
+        else:
+            self._log("ok", f"Wi-Fi configured: '{ssid_24g}' (2.4 GHz) and '{ssid_5g}' (5 GHz) ({security})")
+
+    def _real_post_install(self, host: str, password: str, selected: list[str],
+                           setup: dict[str, Any] | None = None) -> None:
+        setup = setup or self.setup
+        ssh = self._connect_post_install(host, password)
         installed: list[str] = []
         try:
             info = inspect_ssh(ssh)
@@ -1080,11 +1729,18 @@ class InstallerEngine:
                     )
                 installed.append(eid)
                 self._log("ok", f"Installed: {option['label']}")
+            if setup.get("timezone"):
+                self._apply_timezone(ssh, setup["timezone"])
+            if "screen" in selected:
+                self._apply_screen_settings(ssh, setup)
+            self._apply_wifi(ssh, setup)
             if installed:
                 ssh.run("sync", timeout=20)
             with self.lock:
                 self.finish["post_installed"] = installed
-            self._log("ok", "Post-install extras finished")
+                self.finish["applied"] = self._applied_items(selected, setup)
+                self.finish["post_error"] = None
+            self._log("ok", "Post-install extras and settings finished")
         finally:
             ssh.close()
 

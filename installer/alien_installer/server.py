@@ -137,6 +137,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.engine.backup_router(body)
             elif parsed.path == "/api/extras":
                 self.engine.save_extras(body)
+            elif parsed.path == "/api/setup":
+                self.engine.save_setup(body)
             elif parsed.path == "/api/install":
                 self.engine.install_router(body)
             elif parsed.path == "/api/restore":

@@ -7,10 +7,10 @@
 set -eu
 
 ROUTER="${1:-root@192.168.1.1}"
-TAG="${ALIEN_EXTRAS_RELEASE:-extras-2026.12.21}"
+TAG="${ALIEN_EXTRAS_RELEASE:-extras-2026.12.21-r2}"
 URL_BASE="${ALIEN_EXTRAS_URL:-https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/download/$TAG}"
 CACHE="${TMPDIR:-/tmp}/amplifi-alien-extras-$TAG"
-APKS="alien-stty-2026.12.21-r1.apk alien-screen-2026.12.21-r1.apk alien-fan-2026.12.21-r1.apk amplifi-alien-extras-2026.12.21-r1.apk"
+APKS="alien-stty-2026.12.21-r2.apk alien-screen-2026.12.21-r2.apk alien-fan-2026.12.21-r2.apk amplifi-alien-extras-2026.12.21-r2.apk"
 
 fetch() {
 	if command -v curl >/dev/null 2>&1; then

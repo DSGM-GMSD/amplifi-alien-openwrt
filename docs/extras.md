@@ -3,10 +3,15 @@
 The clean device support does not include these extras. They are optional and
 stay outside the upstream PR. A portable installer preview is in `installer/`;
 it is not published yet and waits for official support. The preview lists
-these extras, with LuCI and the screen packages checked by default. After an install they can be added
-with `apk` (snapshots), or compiled into a custom image. Packages installed in
-the overlay are lost on `sysupgrade`; packages compiled into the image are
-not.
+these extras, with LuCI and the screen packages checked by default. After
+Extras it has a Settings step (screen temperature unit, night screen
+schedule, time zone, root password and Wi-Fi). After the reboot the installer
+sets the root password, installs the selected extras and applies the settings
+automatically. See
+`installer/README.md` and `network-wifi.md` for the Wi-Fi options. After an
+install the extras can also be added with `apk` (snapshots), or compiled into
+a custom image. Packages installed in the overlay are lost on `sysupgrade`;
+packages compiled into the image are not.
 
 | Option | Packages | Notes |
 |---|---|---|
@@ -34,8 +39,11 @@ when the user selects `usteer` or needs those features, and remove
 ## Prebuilt packages (release)
 
 The four `.apk` files are attached to the GitHub release
-`extras-2026.12.21`, with a `sha256sums` file. To install or reinstall the
-extras on the router from a machine with SSH access and Internet:
+`extras-2026.12.21-r2`, with a `sha256sums` file. That release contains the
+`alien-screen` daemon with the `temp_unit` option (Celsius/Fahrenheit), the
+night screen-off schedule (`night_mode`, `night_start`, `night_end`), and the
+LED ring level restore from `/etc/config/alien-screen`. To install or reinstall
+the extras on the router from a machine with SSH access and Internet:
 
 ```sh
 sh extras/install-extras.sh root@192.168.1.1

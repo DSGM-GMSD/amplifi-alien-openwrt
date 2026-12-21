@@ -99,20 +99,66 @@ local function led_set_level(level)
   if DEBUG then log("LED brightness %d -> 0x%02x", level, byte) end
 end
 
-local function load_led_level()
+local function load_option(name)
   local s = readfile(LED_CONF) or ""
-  local v = tonumber(s:match("option%s+led%s+['\"]?(%d+)"))
+  return s:match("option%s+" .. name .. "%s+['\"]?([^'\"\n%s]+)")
+end
+
+local function load_led_level()
+  local v = tonumber(load_option("led"))
   if v then return clamp_led(v) end
   return nil
 end
 
-local function save_led_level(level)
+local function load_temp_unit()
+  local v = load_option("temp_unit")
+  if v and v:lower() == "f" then return "f" end
+  return "c"
+end
+
+local function valid_clock(value, fallback)
+  local h, m = tostring(value or ""):match("^(%d%d):(%d%d)$")
+  if h and m and tonumber(h) < 24 and tonumber(m) < 60 then return value end
+  return fallback
+end
+
+local function clock_minutes(value)
+  local h, m = tostring(value or ""):match("^(%d%d):(%d%d)$")
+  h, m = tonumber(h), tonumber(m)
+  if not h or not m or h > 23 or m > 59 then return nil end
+  return h * 60 + m
+end
+
+local temp_unit = load_temp_unit()
+local night_mode_raw = load_option("night_mode")
+local night_mode = night_mode_raw == "1" or
+  (night_mode_raw and night_mode_raw:lower() == "true") or
+  (night_mode_raw and night_mode_raw:lower() == "yes") or false
+local night_start = valid_clock(load_option("night_start"), "23:00")
+local night_end = valid_clock(load_option("night_end"), "07:00")
+
+local function save_settings(level)
   local tmp = LED_CONF .. ".tmp"
   local f = io.open(tmp, "w")
   if not f then return false end
-  f:write("config alien-screen 'settings'\n\toption led '", clamp_led(level), "'\n")
+  f:write("config alien-screen 'settings'\n\toption led '", clamp_led(level),
+          "'\n\toption temp_unit '", temp_unit,
+          "'\n\toption night_mode '", night_mode and "1" or "0",
+          "'\n\toption night_start '", night_start,
+          "'\n\toption night_end '", night_end, "'\n")
   f:close()
   return os.rename(tmp, LED_CONF) and true or false
+end
+
+local function night_screen_active()
+  if not night_mode then return false end
+  local start_m = clock_minutes(night_start)
+  local end_m = clock_minutes(night_end)
+  if not start_m or not end_m or start_m == end_m then return false end
+  local now = os.date("*t")
+  local cur = now.hour * 60 + now.min
+  if start_m < end_m then return cur >= start_m and cur < end_m end
+  return cur >= start_m or cur < end_m
 end
 
 local led_saved = nil
@@ -556,6 +602,7 @@ end
 
 local iter = 0
 local fw_ver = fw_version()
+local night_screen = nil
 local wdev = nil
 local prev_cpu_total, prev_cpu_idle = nil, nil
 local prev_rx, prev_tx, prev_t = nil, nil, nil
@@ -617,12 +664,24 @@ while true do
   if exp_n > 0 then experience = math.floor(exp_sum / exp_n + 0.5) end
   update_experience_history(experience)
 
+  local night = night_screen_active()
+  if night ~= night_screen then
+    if night then
+      log("night mode: screen off (%s to %s)", night_start, night_end)
+    else
+      log("night mode: screen on")
+    end
+    night_screen = night
+  end
   local ui_body = string.format(
     '"state":"ready",' ..
     '"notification":"%s",' ..
     '"speedtest":true,' ..
     '"timeFormat":"24h",' ..
+    '"brightness":%d,' ..
+    '"nightMode":%s,' ..
     '"version":"%s",' ..
+    '"temperature.unit":"%s",' ..
     '"uptime":%d,' ..
     '"throughput.tx":%d,' ..
     '"throughput.rx":%d,' ..
@@ -636,7 +695,7 @@ while true do
     '"experience":%d,' ..
     '"experience.history":[%s],' ..
     '"fan.rpm":%d',
-    notification, jesc(fw_ver), up, thr_tx, thr_rx, eth, wifi, lan_ip, wan_ip, ipv6, cpu, ram_usage(), experience,
+    notification, night and 0 or 100, night and "true" or "false", jesc(fw_ver), temp_unit, up, thr_tx, thr_rx, eth, wifi, lan_ip, wan_ip, ipv6, cpu, ram_usage(), experience,
     table.concat(exp_history, ","), fan_rpm()
   )
   local clients_part = clients_json(client_list)
@@ -661,7 +720,7 @@ while true do
   end
 
   if led_pending and led_pending ~= led_saved then
-    if save_led_level(led_pending) then led_saved = led_pending end
+    if save_settings(led_pending) then led_saved = led_pending end
     led_pending = nil
   end
 end

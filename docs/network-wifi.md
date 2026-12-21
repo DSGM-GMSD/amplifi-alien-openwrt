@@ -161,3 +161,43 @@ Notes:
 - SSH or LuCI is enough for these tests; UART is not needed. If the router
   hangs or reboots without a shell, keep a `logread -f` capture running to see
   the last lines before a reset.
+
+## 7. Installer Wi-Fi setup
+
+The installer Settings step (after Extras) writes the Wi-Fi configuration over
+SSH in the automatic post-install after the first reboot, together with the
+extras, time zone and screen unit.
+
+- It configures `default_radio1` (5 GHz ath11k, HE80, channel 36) and
+  `default_radio2` (2.4 GHz ath11k, HE20, channel 1). `default_radio0`
+  (QCA9984) stays disabled, as in section 5.
+- Band mode: one SSID for both radios (same name and key on 2.4 and 5 GHz) or
+  separate SSIDs for 2.4 GHz and 5 GHz. One WPA passphrase of 8 to 63
+  printable ASCII characters is used for both radios.
+- Security:
+
+  | Installer choice | `encryption` | `ieee80211w` |
+  |---|---|---|
+  | WPA2 + WPA3 mixed (default, recommended) | `sae-mixed` | `1` |
+  | WPA3 only | `sae` | `2` |
+  | WPA2 only (older devices) | `psk2` | `0` |
+
+- Country code (optional): when given, it sets `country` on `radio1` and
+  `radio2`. Channels stay at the image defaults (36 and 1). Change the channel
+  in LuCI if your country allows channel 149 and you want the higher 5 GHz
+  power from section 4.
+- After `uci commit wireless` and `wifi reload`, the installer checks that both
+  SSIDs appear in `iw dev`. If not, the post-install fails and Finish offers
+  "Apply setup again".
+- Verified on hardware on 2026-12-21 through the installer code path:
+  `sae-mixed` with one SSID on both radios, `sae` with separate SSIDs, and
+  `psk2` with one SSID all brought up `phy1-ap0` and `phy2-ap0` with the
+  expected `iw dev` output. The test settings were then reverted to the
+  default disabled APs.
+- OpenWrt reset button (`/etc/rc.button/reset`): a press shorter than 1 second
+  reboots. Holding the button for at least 5 seconds while OpenWrt runs (with
+  the overlay mounted) executes `factoryreset -y` and reboots. That erases the
+  configuration (Wi-Fi, root password and all settings), leaves the root
+  password empty, and does not touch `kernel_stock` or `rootfs_stock`. Holding
+  the button while powering on enters failsafe mode instead. The installer
+  shows this warning next to the root password field.

@@ -85,9 +85,10 @@ router.
   `alien-fan` and `amplifi-alien-extras` packages.
 - [outreach/forum-post.md](outreach/forum-post.md): short update text for the
   OpenWrt forum thread.
-- [installer/](installer/): portable installer preview (Python server and
-  browser UI). Not published yet; waits for official support. Run
-  `python installer/run.py --demo` to see the interface without a router.
+- [installer/](installer/): portable installer preview (Go server and browser
+  UI, with the Python version as a fallback). Not published yet; waits for
+  official support. Run `cd installer && go run . --demo` to see the interface
+  without a router.
 
 ## Related links
 
@@ -97,7 +98,7 @@ router.
 - Community build / fork: <https://github.com/UnofficialVim/pj_openwrt>
 - OpenWrt wiki (inbox, outdated): <https://openwrt.org/inbox/toh/ubiquiti/afi-aln-r_1>
 - Root method on stock 4.0.8: <https://github.com/DSGM-GMSD/amplifi-alien-root>
-- Extras package release: <https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/tag/extras-2026.12.21>
+- Extras package release: <https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/tag/extras-2026.12.21-r2>
 
 ## Safety
 

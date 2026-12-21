@@ -38,7 +38,7 @@
           <span id="demo-flag" class="demo-flag" hidden>Demo mode</span>
           <span id="conn-pill" class="conn-pill" data-on="false">
             <span class="conn-dot" aria-hidden="true"></span>
-            <span id="conn-label">Not connected</span>
+            <span id="conn-label">Not checked yet</span>
           </span>
         </div>
       </header>
@@ -50,7 +50,7 @@
           <section class="device-panel" aria-label="Target device">
             <div class="device-head">
               <span>Target device</span>
-              <span id="device-status" class="device-status">Not connected</span>
+              <span id="device-status" class="device-status">Waiting for check</span>
             </div>
             <div id="device-visual" class="device-visual" aria-hidden="true"></div>
             <dl id="facts" class="facts"></dl>
@@ -70,6 +70,7 @@
 
   <div id="modal-root"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/assets/zones.js"></script>
   <script src="/assets/app.js"></script>
 </body>
 </html>

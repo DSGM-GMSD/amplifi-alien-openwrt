@@ -1,9 +1,12 @@
 """Router access helpers for the portable installer."""
 from __future__ import annotations
 
+import json
 import re
 import shlex
 import socket
+import ssl
+import urllib.request
 from typing import Any
 
 from .vendor.alienroot import web_client
@@ -28,6 +31,96 @@ def tcp_open(host: str, port: int, timeout: float = 1.5) -> bool:
             return True
     except OSError:
         return False
+
+
+def https_answers(host: str, port: int = 443, timeout: float = 2.5) -> bool:
+    """True when an HTTPS server answers on host:port."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as raw:
+            ctx = ssl.create_default_context()
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+            with ctx.wrap_socket(raw, server_hostname=host) as tls:
+                tls.settimeout(timeout)
+                tls.sendall(
+                    b"HEAD / HTTP/1.0\r\nHost: " + host.encode("ascii") + b"\r\n\r\n"
+                )
+                return tls.recv(64).startswith(b"HTTP/")
+    except (OSError, ssl.SSLError, ValueError):
+        return False
+
+
+def luci_set_password(host: str, username: str, password: str, port: int = 80,
+                      timeout: float = 8.0) -> bool:
+    """Set an OpenWrt password through LuCI when the account has no password."""
+    url = f"http://{host}:{port}/ubus"
+
+    def call(session: str, obj: str, method: str, args: dict[str, Any]) -> dict[str, Any]:
+        payload = json.dumps({
+            "jsonrpc": "2.0", "id": 1, "method": "call",
+            "params": [session, obj, method, args],
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            url, data=payload, headers={"Content-Type": "application/json"}
+        )
+        with urllib.request.urlopen(req, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    login = call("00000000000000000000000000000000", "session", "login",
+                 {"username": username, "password": ""})
+    result = login.get("result")
+    if not isinstance(result, list) or result[0] != 0 or not isinstance(result[1], dict):
+        return False
+    session = result[1].get("ubus_rpc_session")
+    if not session:
+        return False
+    changed = call(session, "luci", "setPassword",
+                   {"username": username, "password": password})
+    res = changed.get("result")
+    return bool(
+        isinstance(res, list) and res[0] == 0
+        and isinstance(res[1], dict) and res[1].get("result")
+    )
+
+
+def luci_answers(host: str, port: int = 80, timeout: float = 2.5) -> bool:
+    """True when OpenWrt LuCI answers over HTTP on host:port."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            sock.sendall(
+                b"GET /cgi-bin/luci/ HTTP/1.0\r\nHost: "
+                + host.encode("ascii")
+                + b"\r\n\r\n"
+            )
+            data = b""
+            while len(data) < 4096:
+                chunk = sock.recv(1024)
+                if not chunk:
+                    break
+                data += chunk
+    except OSError:
+        return False
+    if not data.startswith(b"HTTP/"):
+        return False
+    text = data.decode("latin-1", "replace").lower()
+    return "x-luci-login-required" in text or "cgi-bin/luci" in text
+
+
+def local_ip_for(host: str, port: int = 443) -> str | None:
+    """Return the local address that routes to host, if there is one."""
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect((host, port))
+            ip = sock.getsockname()[0]
+        finally:
+            sock.close()
+    except OSError:
+        return None
+    if not ip or ip.startswith("127.") or ip == "0.0.0.0":
+        return None
+    return ip
 
 
 class RouterSSH:
