@@ -71,9 +71,9 @@ These files are experimental and come without warranty.
   active. Verified on hardware on 2026-12-21: moving the LCD brightness slider
   logged `screen brightness: N` and saved `day_brightness '6'` (values 5 and 6
   were moved through); the display kept the chosen level. The published
-  `alien-screen-2026.12.21-r2.apk` still sends 100 outside the night window and
-  ignores the screen brightness event; build or reinstall the daemon from
-  `extras/` or `feed/` to get `day_brightness`.
+  `alien-screen-2026.12.21-r3.apk` includes these changes; older packages
+  (r2 and earlier) still send 100 outside the night window and ignore the
+  screen brightness event.
 - Network notification page: stock sends `"notification"` as `"pause"`,
   `"link"`, `"ip"` (the "No ip address" page), `"internet"` or `""` (no
   page). The screen keeps the last notification, so a daemon that never

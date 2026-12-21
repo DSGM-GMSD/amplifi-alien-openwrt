@@ -98,7 +98,7 @@ router.
 - Community build / fork: <https://github.com/UnofficialVim/pj_openwrt>
 - OpenWrt wiki (inbox, outdated): <https://openwrt.org/inbox/toh/ubiquiti/afi-aln-r_1>
 - Root method on stock 4.0.8: <https://github.com/DSGM-GMSD/amplifi-alien-root>
-- Extras package release: <https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/tag/extras-2026.12.21-r2>
+- Extras package release: <https://github.com/DSGM-GMSD/amplifi-alien-openwrt/releases/tag/extras-2026.12.21-r3>
 
 ## Safety
 

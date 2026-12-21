@@ -39,13 +39,14 @@ when the user selects `usteer` or needs those features, and remove
 ## Prebuilt packages (release)
 
 The four `.apk` files are attached to the GitHub release
-`extras-2026.12.21-r2`, with a `sha256sums` file. That release contains the
+`extras-2026.12.21-r3`, with a `sha256sums` file. That release contains the
 `alien-screen` daemon with the `temp_unit` option (Celsius/Fahrenheit), the
-night screen-off schedule (`night_mode`, `night_start`, `night_end`), and the
-LED ring level restore from `/etc/config/alien-screen`. The current daemon
-source also adds `day_brightness` (0-100, default 100) and saves the
-`"brightness":N` event from the screen; the r2 package predates those changes
-and keeps sending 100 outside the night window. To install or reinstall
+night screen-off schedule (`night_mode`, `night_start`, `night_end`), the LED
+ring level restore from `/etc/config/alien-screen`, and `day_brightness`
+(0-100, default 100). Outside the night window the daemon sends
+`day_brightness`; it also saves the `"brightness":N` event sent by the screen
+brightness slider as `day_brightness`, so the chosen level is kept. Verified
+on hardware on 2026-12-21. To install or reinstall
 the extras on the router from a machine with SSH access and Internet:
 
 ```sh

@@ -133,15 +133,14 @@ runs through the Go HTTP API. The host network check was tested on Windows
 the LCD answered `"status":"ok"` to both. The complete install/restore flow and the stock root
 step have not been run end to end with the Go backend on hardware yet.
 
-The manifest points to `extras-2026.12.21-r2`. That `alien-screen` package
-includes the `temp_unit` option (Celsius/Fahrenheit) and the night screen-off
-schedule (`night_mode`, `night_start`, `night_end`). It still sends brightness
-100 outside the night window. The `day_brightness` option (0-100, default 100)
-and saving the screen's `"brightness":N` event are in the current source.
-Verified on hardware on 2026-12-21: moving the LCD brightness slider logged
-`screen brightness: N` and saved `day_brightness` in `/etc/config/alien-screen`
-(values 5 and 6 were moved through), and the screen kept the chosen level.
-The r2 package predates these changes and needs a new package build.
+The manifest points to `extras-2026.12.21-r3`. That `alien-screen` package
+includes the `temp_unit` option (Celsius/Fahrenheit), the night screen-off
+schedule (`night_mode`, `night_start`, `night_end`), `day_brightness`
+(0-100, default 100) outside the night window, and saving the screen's
+`"brightness":N` event as `day_brightness`. Verified on hardware on
+2026-12-21: moving the LCD brightness slider logged `screen brightness: N`
+and saved `day_brightness` in `/etc/config/alien-screen` (values 5 and 6 were
+moved through), and the screen kept the chosen level.
 
 ## API and security notes
 
