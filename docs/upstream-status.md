@@ -1,6 +1,6 @@
 # Upstream status and what is still needed
 
-State as of 2026-12-20.
+State as of 2026-12-22.
 
 ## 1. Open items
 
@@ -36,6 +36,11 @@ State as of 2026-12-20.
 - The PR #21712 comment with the clean-branch tests and open items was
   published on 2026-12-20:
   <https://github.com/openwrt/openwrt/pull/21712#issuecomment-7885077911>.
+- The portable installer preview (Go backend, developer preview) ran a full
+  install from stock `4.0.8` with automatic post-install and a restore to
+  stock on hardware on 2026-12-21/22. The app's stock root step and the
+  removal of unchecked extras were not yet run on hardware; see
+  `installer/README.md`.
 - `platform.sh` in the fork already uses `CI_UBIPART="ubi"` with
   `nand_do_upgrade`, and `02_network` already maps the ports.
 
@@ -112,7 +117,9 @@ These must be fixed before a clean upstream PR:
    installer is in [extras.md](extras.md).
 7. **Portable installer** (Windows/Linux/macOS): the config-keeping
    `sysupgrade` and the rollback to stock 4.0.8 were verified on hardware on
-   2026-12-19, so this is ready to build. It checks model and stock version,
+   2026-12-19, and the full install from stock with automatic post-install and
+   the restore to stock through the preview ran on hardware on 2026-12-21/22.
+   It checks model and stock version,
    verifies hashes, walks the user through the root step and Plan A, and keeps
    the stock volumes for rollback. Optional checkboxes: LuCI with
    `luci-mod-dashboard` and the screen extras are checked by default; fan

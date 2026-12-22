@@ -243,11 +243,16 @@ func (e *InstallerEngine) extraOptions() []map[string]any {
 		} else if !installable {
 			status = "needs-image"
 		}
+		removable := entry.Removable
+		if removable == nil {
+			removable = []string{}
+		}
 		options = append(options, map[string]any{
 			"id":          entry.ID,
 			"label":       entry.Label,
 			"description": entry.Description,
 			"missing":     missing,
+			"removable":   removable,
 			"status":      status,
 			"default":     entry.Default,
 			"installable": installable,
@@ -259,7 +264,8 @@ func (e *InstallerEngine) extraOptions() []map[string]any {
 func (e *InstallerEngine) defaultExtras() []string {
 	out := []string{}
 	for _, o := range e.extraOptions() {
-		if truthy(o["default"]) && mapStr(o, "status") == "installable" {
+		status := mapStr(o, "status")
+		if status == "included" || (status == "installable" && truthy(o["default"])) {
 			out = append(out, mapStr(o, "id"))
 		}
 	}
@@ -1186,7 +1192,8 @@ func (e *InstallerEngine) saveExtras(payload map[string]any) error {
 	}
 	valid := map[string]bool{}
 	for _, o := range e.extraOptions() {
-		if mapStr(o, "status") == "installable" {
+		status := mapStr(o, "status")
+		if status == "installable" || status == "included" {
 			valid[mapStr(o, "id")] = true
 		}
 	}

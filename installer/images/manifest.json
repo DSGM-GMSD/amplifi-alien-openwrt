@@ -44,9 +44,10 @@
     {
       "id": "luci",
       "label": "LuCI web interface",
-      "description": "Web UI with the dashboard page. Uses the luci and packages feeds.",
+      "description": "Web UI with the dashboard page. Unchecking removes the LuCI pages after first boot; LuCI apps stay.",
       "packages": ["luci", "luci-mod-dashboard"],
       "in_image": ["luci", "luci-mod-dashboard"],
+      "removable": ["luci", "luci-light", "luci-mod-admin-full", "luci-theme-bootstrap", "luci-mod-dashboard"],
       "default": true,
       "installable": true
     },
@@ -66,6 +67,7 @@
       "description": "Cake shaping with LuCI. Kernel modules must be built into the image.",
       "packages": ["luci-app-sqm", "sqm-scripts", "kmod-sched-cake", "kmod-ifb"],
       "in_image": ["luci-app-sqm", "sqm-scripts", "kmod-sched-cake", "kmod-ifb"],
+      "removable": ["luci-app-sqm", "sqm-scripts"],
       "installable": true
     },
     {
@@ -74,14 +76,16 @@
       "description": "DNS ad blocking with LuCI. Needs Internet access for blocklists.",
       "packages": ["adblock", "luci-app-adblock"],
       "in_image": ["adblock", "luci-app-adblock"],
+      "removable": ["adblock", "luci-app-adblock"],
       "installable": true
     },
     {
       "id": "usteer",
       "label": "usteer roaming",
-      "description": "802.11k/r/v support and band steering. Switches wpad-basic-mbedtls to wpad-mbedtls.",
+      "description": "802.11k/r/v support and band steering. Uses wpad-mbedtls from the image; unchecking removes only usteer and its LuCI app.",
       "packages": ["usteer", "luci-app-usteer", "wpad-mbedtls"],
       "in_image": ["usteer", "luci-app-usteer", "wpad-mbedtls"],
+      "removable": ["usteer", "luci-app-usteer"],
       "installable": true
     },
     {
@@ -98,6 +102,7 @@
       "description": "Encrypts DNS queries with https-dns-proxy and LuCI. Needs Internet access.",
       "packages": ["https-dns-proxy", "luci-app-https-dns-proxy"],
       "in_image": ["https-dns-proxy", "luci-app-https-dns-proxy"],
+      "removable": ["https-dns-proxy", "luci-app-https-dns-proxy"],
       "installable": true
     },
     {

@@ -60,6 +60,7 @@ type ExtraDef struct {
 	Description string   `json:"description"`
 	Packages    []string `json:"packages"`
 	InImage     []string `json:"in_image"`
+	Removable   []string `json:"removable"`
 	Default     bool     `json:"default"`
 	Installable *bool    `json:"installable"`
 	Community   bool     `json:"community"`
@@ -70,6 +71,7 @@ type ExtraOption struct {
 	Label       string   `json:"label"`
 	Description string   `json:"description"`
 	Missing     []string `json:"missing"`
+	Removable   []string `json:"removable"`
 	Status      string   `json:"status"`
 	Default     bool     `json:"default"`
 	Installable bool     `json:"installable"`

@@ -177,6 +177,7 @@ class InstallerEngine:
                 "id": entry["id"], "label": entry["label"],
                 "description": entry["description"],
                 "missing": missing, "status": status,
+                "removable": list(entry.get("removable", [])),
                 "default": bool(entry.get("default")),
                 "installable": installable,
             })
@@ -185,7 +186,8 @@ class InstallerEngine:
     def _default_extras(self) -> list[str]:
         return [
             o["id"] for o in self._extra_options()
-            if o.get("default") and o["status"] == "installable"
+            if o["status"] == "included"
+            or (o.get("default") and o["status"] == "installable")
         ]
 
     def _steps(self) -> list[dict[str, str]]:
@@ -916,7 +918,10 @@ class InstallerEngine:
         selected = payload.get("selected")
         if not isinstance(selected, list):
             raise InstallerError("Extras must be a list")
-        valid = {o["id"] for o in self._extra_options() if o["status"] == "installable"}
+        valid = {
+            o["id"] for o in self._extra_options()
+            if o["status"] in ("installable", "included")
+        }
         clean = []
         for item in selected:
             if item not in valid:
@@ -1440,9 +1445,18 @@ class InstallerEngine:
     # ----------------------------------------------------------- post install
     def _applied_items(self, selected: list[str], setup: dict[str, Any]) -> list[str]:
         items: list[str] = []
-        if selected:
-            labels = {o["id"]: o["label"] for o in self._extra_options()}
-            items.append("Extras: " + ", ".join(labels.get(x, x) for x in selected))
+        parts: list[str] = []
+        removed: list[str] = []
+        for option in self._extra_options():
+            if option["status"] == "installable" and option["id"] in selected:
+                parts.append(option["label"])
+            elif (option["status"] == "included" and option["id"] not in selected
+                  and option.get("removable")):
+                removed.append(option["label"])
+        if parts:
+            items.append("Extras: " + ", ".join(parts))
+        if removed:
+            items.append("Removed from image: " + ", ".join(removed))
         if "screen" in selected:
             unit = setup.get("temp_unit", "c")
             items.append(
@@ -1487,7 +1501,10 @@ class InstallerEngine:
             if not self.demo and not password:
                 raise InstallerError("Enter the OpenWrt root password")
             selected = list(payload.get("selected") or self.extras["selected"])
-            valid = {o["id"] for o in self._extra_options() if o["status"] == "installable"}
+            valid = {
+                o["id"] for o in self._extra_options()
+                if o["status"] in ("installable", "included")
+            }
             selected = [x for x in selected if x in valid]
             setup = dict(self.setup)
             self.finish["post_error"] = None
@@ -1505,7 +1522,10 @@ class InstallerEngine:
             if not self.setup.get("saved"):
                 raise InstallerError("No settings were saved. Go back to Settings and save them.")
             selected = list(self.extras["selected"])
-            valid = {o["id"] for o in self._extra_options() if o["status"] == "installable"}
+            valid = {
+                o["id"] for o in self._extra_options()
+                if o["status"] in ("installable", "included")
+            }
             selected = [x for x in selected if x in valid]
             setup = dict(self.setup)
             password = setup.get("root_password") or ""
@@ -1531,11 +1551,18 @@ class InstallerEngine:
 
     def _demo_post_install(self, selected: list[str],
                            setup: dict[str, Any] | None = None) -> None:
-        for extra in selected:
-            self._log("info", f"Installing extra '{extra}' (simulated)")
-            time.sleep(0.5)
+        installed: list[str] = []
+        for option in self._extra_options():
+            if option["status"] == "installable" and option["id"] in selected:
+                self._log("info", f"Installing extra '{option['id']}' (simulated)")
+                time.sleep(0.5)
+                installed.append(option["id"])
+            elif (option["status"] == "included" and option["id"] not in selected
+                  and option.get("removable")):
+                self._log("info", f"Removing extra '{option['id']}' (simulated)")
+                time.sleep(0.3)
         with self.lock:
-            self.finish["post_installed"] = selected
+            self.finish["post_installed"] = installed
             self.finish["applied"] = self._applied_items(selected, setup or self.setup)
         self._log("ok", "Selected extras and settings applied (simulated)")
 
@@ -1759,12 +1786,26 @@ class InstallerEngine:
                     )
                 installed.append(eid)
                 self._log("ok", f"Installed: {option['label']}")
+            removed: list[str] = []
+            for option in self._extra_options():
+                if option["status"] != "included" or option["id"] in selected:
+                    continue
+                removable = option.get("removable") or []
+                if not removable:
+                    continue
+                self._log("info", f"Removing extra: {option['label']}")
+                self._run_checked(
+                    ssh, "apk del " + " ".join(removable),
+                    f"Remove {option['label']}", timeout=240,
+                )
+                removed.append(option["id"])
+                self._log("ok", f"Removed: {option['label']}")
             if setup.get("timezone"):
                 self._apply_timezone(ssh, setup["timezone"])
             if "screen" in selected:
                 self._apply_screen_settings(ssh, setup)
             self._apply_wifi(ssh, setup)
-            if installed:
+            if installed or removed:
                 ssh.run("sync", timeout=20)
             with self.lock:
                 self.finish["post_installed"] = installed

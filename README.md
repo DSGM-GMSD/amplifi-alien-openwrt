@@ -13,7 +13,7 @@ and what is still missing upstream.
 
 ## Verified on hardware
 
-Tested on one `AFi-ALN-R` (2026-12-16 to 2026-12-20) with the community
+Tested on one `AFi-ALN-R` (2026-12-16 to 2026-12-22) with the community
 OpenWrt image `SNAPSHOT r37154-726c639509`, kernel `6.18.55` (beta-2):
 
 Also tested on 2026-12-20: a clean test build from `openwrt/main` (commit
@@ -38,6 +38,7 @@ still active (2026-12-20).
 | SQM (`cake`) | Works (optional extra) | Built into the clean test image with LuCI on 2026-12-20; `cake` active on `wan` and `ifb4wan`; see `docs/install-openwrt.md` A5c |
 | Root on stock 4.0.8 without UART | Works | Separate project, once tested |
 | Persistent install without UART | Works | New UBI volumes + `ubirename` (see install guide, path A) |
+| Portable installer (Go app, preview) | Works | Full install from stock 4.0.8 with automatic post-install, and restore to stock, ran end to end on hardware (2026-12-21/22). Unchecked-extra removal and the stock root step were not yet run from the app; see `installer/README.md` |
 | `sysupgrade` from OpenWrt | Works (same build, config kept) | Reflashed beta-2 over beta-2 on hardware; config and root password kept. Overlay is recreated: reinstall extras and packages with `extras/install-extras.sh`. `-n` not tested |
 | Screen UI after stock boot | Works | The LCM can keep a stock notification or DFS page; the daemon clears `notification` and the docs include the GPIO reset for the LCM module |
 | Rollback by `ubirename` | Works | Tested to stock 4.0.8 and back to OpenWrt with config and overlay intact |

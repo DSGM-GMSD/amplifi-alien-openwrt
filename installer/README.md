@@ -67,10 +67,13 @@ UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
   saves `cfg` and `cfg2`, verifies the image, writes `kernel_ow`, `rootfs_ow`
   and `rootfs_data`, checks the hashes read back from flash, then renames the
   slots and reboots. Stock stays in flash as `kernel_stock` / `rootfs_stock`.
-- **Extras.** Lists the extras from the manifest. Extras already in the image
-  are informational. `luci-mod-dashboard` and the community screen/fan
-  packages are marked by default and can be installed after first boot. SQM
-  kernel modules must be built into the image.
+- **Extras.** Lists the extras from the manifest. Packages already in the image
+  are checked by default; unchecking one removes its removable packages with
+  `apk del` after the first boot (base packages such as `wpad-mbedtls` and the
+  SQM kernel modules stay; a sysupgrade to a new image restores them). The
+  community screen/fan packages are checked by default and installed after
+  the first boot. Extras with kernel modules not in the image show "Needs a
+  custom image".
 - **Settings.** New step after Extras. It collects the screen temperature unit
   (Celsius or Fahrenheit, default Celsius), screen brightness outside night
   hours (0-100, default 100; the screen slider also updates it), an optional
@@ -107,16 +110,27 @@ UI. It must match `installer/images/manifest.json` (full SHA-256, size, and the
   adapter can also block the new subnet; check them manually if the connection
   fails after the reboot.
 
-Rollback to stock was tested on hardware. The full flow also runs in demo
-mode. On 2026-12-21 a real install through the installer replaced stock 4.0.8
-with OpenWrt, which answered at `192.168.1.1` after the reboot. The first
-verification attempt timed out because SSH rejects an empty root password; the
-watcher now uses LuCI for this check and waits up to 6 minutes. Post-install
-extras, time zone, screen unit and Wi-Fi were tested against the running
-router on 2026-12-21 (`sae-mixed`, `sae` and `psk2`, combined and separate
-SSIDs; the test Wi-Fi settings were then reverted to the default disabled
-APs). Restore through the installer and a second full install with the
-automatic post-install have not been run end to end on hardware yet.
+Rollback to stock and the full demo flow were tested. Restore through the
+installer ran on hardware on 2026-12-21: the router rebooted into stock 4.0.8
+at `192.168.170.1` and answered over HTTP, HTTPS and SSH. On 2026-12-22 a
+second full install ran end to end through the Go backend with the automatic
+post-install: the installer replaced the previous OpenWrt volumes, OpenWrt
+answered at `192.168.1.1`, and the post-install finished with the screen
+extras installed (`alien-screen` running), the time zone set, the screen unit
+Celsius and brightness 1% saved, the root password set, and Wi-Fi on 2.4 and
+5 GHz with `sae-mixed` and country `MX`. After the install the PC had a DHCP
+address in `192.168.1.1/24`, ping worked, LuCI answered on port 80, and SSH
+was open on port 22 (port 443 is closed; `uhttpd` serves HTTP only). The root
+access step of the app was skipped in this run because the router already had
+root access on stock (`method: existing`). Unchecking an extra in the image and
+removing it with `apk del` after the first boot was checked with `apk
+--simulate` and in the demo flow, not yet on hardware. The first verification
+attempt on 2026-12-21 timed out because SSH rejects an empty root password;
+the watcher now uses LuCI for this check and waits up to 6 minutes.
+Post-install extras, time zone, screen unit and Wi-Fi were also tested against
+the running router on 2026-12-21 (`sae-mixed`, `sae` and `psk2`, combined and
+separate SSIDs; the test Wi-Fi settings were then reverted to the default
+disabled APs).
 
 The Go backend was checked on 2026-12-21 against the running OpenWrt router
 (SSH inspect and restore probe, time zone change and restore, screen unit
@@ -130,8 +144,11 @@ runs through the Go HTTP API. The host network check was tested on Windows
 (DHCP adapter detected as automatic). The updated `alien-screen` daemon sent
 `"brightness":0`/`"nightMode":true` inside a night window and
 `"brightness":100`/`"nightMode":false` outside it (the old fixed day value);
-the LCD answered `"status":"ok"` to both. The complete install/restore flow and the stock root
-step have not been run end to end with the Go backend on hardware yet.
+the LCD answered `"status":"ok"` to both. The complete install flow with automatic post-install and the restore flow
+have now run end to end with the Go backend on hardware (2026-12-21 and
+2026-12-22). The stock root step (the local root method) has not been run end
+to end from the app yet; the tested installs used a router that already had
+root access on stock.
 
 The manifest points to `extras-2026.12.21-r3`. That `alien-screen` package
 includes the `temp_unit` option (Celsius/Fahrenheit), the night screen-off
@@ -177,7 +194,8 @@ Design direction: "service bench". The main canvas is a pale mineral surface
 with a graphite console on the right. The one bright element is an AmpliFi
 Alien tower illustration whose ring follows the real installation sequence,
 matching the LED band on the hardware. Space Grotesk (titles) and DM Sans
-(body) are bundled with their OFL licenses.
+(body) are bundled with their OFL licenses. The top bar has a Donate button
+that opens <https://ko-fi.com/dantesgonzalez> in a new tab.
 
 ## Files
 
@@ -192,5 +210,7 @@ matching the LED band on the hardware. Space Grotesk (titles) and DM Sans
 - `alien_installer/manifest.py`: image manifest and tar verification.
 - `alien_installer/server.py`: local HTTP API and static files.
 - `assets/`: `index.html`, `app.css`, `app.js`, `zones.js` (time zone list
-  generated from LuCI `zoneinfo.uc`), fonts and favicon.
+  generated from LuCI `zoneinfo.uc`), fonts, `favicon.svg` and
+  `alienwrt-logo.svg` (app logo) and `alienwrt-logo-full.svg` (sidebar
+  lockup).
 - `images/manifest.json`: verified image and extras release data.

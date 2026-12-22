@@ -215,6 +215,18 @@ config-keeping `sysupgrade`. If `luci-app-sqm` is installed with `apk` in the
 overlay instead, `sysupgrade` removes it. See `extras.md` for the other
 optional packages.
 
+### A5d. Install with the AlienWRT Installer preview
+
+The portable installer in `installer/` (Go backend and browser UI) runs path
+A, then installs the selected extras and applies the settings after the first
+reboot. On 2026-12-22 a full install through the installer replaced the
+previous OpenWrt volumes, booted OpenWrt at `192.168.1.1`, installed the
+screen packages, set the time zone, screen settings, root password and Wi-Fi
+(`sae-mixed` on 2.4 and 5 GHz), and left LuCI on port 80 and SSH on port 22.
+Restore to stock 4.0.8 through the installer worked on 2026-12-21. The app's
+stock root step and the removal of unchecked extras were not yet run on
+hardware. See `installer/README.md` for limits and details.
+
 ### A6. Rollback to stock 4.0.8
 
 From OpenWrt (SSH works):

@@ -698,7 +698,7 @@ function renderPrepare() {
 
 function defaultExtras() {
   const options = (S && S.extras && S.extras.options) || [];
-  return options.filter((o) => o.default && o.status === "installable").map((o) => o.id);
+  return options.filter((o) => o.status === "included" || (o.default && o.status === "installable")).map((o) => o.id);
 }
 
 function chosenExtras() {
@@ -785,13 +785,15 @@ function renderExtras() {
   const selected = new Set(chosenExtras());
   const rows = options.map((opt) => {
     if (opt.status === "included") {
-      return `<div class="extra-row">
-        <span class="extra-icon">${ICON.check}</span>
-        <div>
-          <div class="extra-title">${esc(opt.label)} <span class="badge">In this image</span></div>
-          <p class="extra-desc">${esc(opt.description)}</p>
-        </div>
-      </div>`;
+      const removable = Array.isArray(opt.removable) ? opt.removable : [];
+      return `<label class="extra-row" for="extra-${esc(opt.id)}">
+        <input id="extra-${esc(opt.id)}" type="checkbox" data-draft="extra:${esc(opt.id)}" ${selected.has(opt.id) ? "checked" : ""} ${S.busy ? "disabled" : ""}>
+        <span>
+          <span class="extra-title">${esc(opt.label)} <span class="badge">In this image</span></span>
+          <span class="extra-desc">${esc(opt.description)}</span>
+          ${removable.length ? `<span class="extra-missing">Uncheck to remove after first boot: ${esc(removable.join(", "))}</span>` : ""}
+        </span>
+      </label>`;
     }
     if (opt.status === "needs-image") {
       return `<div class="extra-row">
@@ -813,11 +815,11 @@ function renderExtras() {
   }).join("");
   return `
     <h1>Choose extras</h1>
-    <p class="lede">Optional packages for use after the first boot. LuCI and the screen packages are selected by default. The installer adds them after the reboot.</p>
+    <p class="lede">Extras already in the image are checked; uncheck one to remove it after the first boot. Other selected extras are installed after the reboot.</p>
     <div class="panel">
       <div class="extra-list">${rows}</div>
     </div>
-    <p class="small">Extras installed with apk live in the overlay and are lost on sysupgrade. Packages already in the image stay across upgrades. Continue to Settings to choose the screen unit, time zone, root password and Wi-Fi.</p>
+    <p class="small">Extras installed with apk live in the overlay and are lost on sysupgrade. Unchecked image packages are removed with apk after the first boot; a sysupgrade to a new image restores them. Continue to Settings to choose the screen unit, time zone, root password and Wi-Fi.</p>
     ${errorBox(actionError)}
     <div class="actions">
       <button class="btn btn-primary" type="button" data-action="extras-save" ${S.busy ? "disabled" : ""}>Save extras and continue</button>
@@ -973,11 +975,14 @@ function renderSetup() {
 function selectedExtraLabels() {
   const options = S.extras.options || [];
   const selected = S.extras.selected || [];
-  if (!selected.length) return "None after first boot";
-  return selected.map((id) => {
-    const opt = options.find((o) => o.id === id);
-    return opt ? opt.label : id;
-  }).join(", ");
+  const labels = selected.map((id) => options.find((o) => o.id === id)).filter((o) => o && o.status === "installable").map((o) => o.label);
+  return labels.length ? labels.join(", ") : "None after first boot";
+}
+
+function removedExtraLabels() {
+  const options = S.extras.options || [];
+  const selected = new Set(S.extras.selected || []);
+  return options.filter((o) => o.status === "included" && !selected.has(o.id)).map((o) => o.label);
 }
 
 function renderInstall() {
@@ -992,6 +997,7 @@ function renderInstall() {
         <dt>Image</dt><dd>${esc(img.filename || "")}<br><span class="mono">${esc(shortHash(img.sha256, 20))}</span></dd>
         <dt>Backup</dt><dd class="mono">${esc(S.backup.path || "—")}</dd>
         <dt>Extras after boot</dt><dd>${esc(selectedExtraLabels())}</dd>
+        <dt>Removed from image</dt><dd>${esc(removedExtraLabels().join(", ") || "None")}</dd>
         <dt>Settings after boot</dt><dd>${esc(setupSummary())}</dd>
       </dl>
     </div>
@@ -1000,7 +1006,7 @@ function renderInstall() {
       <li>Cuts <span class="mono">kernel</span> and <span class="mono">root</span> from the verified sysupgrade tar and uploads both to RAM.</li>
       <li>Creates <span class="mono">kernel_ow</span>, <span class="mono">rootfs_ow</span> and <span class="mono">rootfs_data</span>, writes them and checks the hashes read back from flash.</li>
       <li>Renames the slots, keeping stock as <span class="mono">kernel_stock</span> and <span class="mono">rootfs_stock</span>, then reboots.</li>
-      <li>After the reboot, sets the root password through LuCI, installs the selected extras, and applies the time zone, screen unit and night schedule, Wi-Fi and country code.</li>
+      <li>After the reboot, sets the root password through LuCI, installs the selected extras, removes unchecked image extras, and applies the time zone, screen unit and night schedule, Wi-Fi and country code.</li>
     </ol>
     <div class="callout danger"><strong>Do not cut power during the write.</strong> A power loss or a failed slot rename can leave the router unbootable. Stock stays in flash for rollback, but recovery may need Ethernet and, in some cases, UART.</div>
     <div class="field mt-18">
@@ -1073,13 +1079,15 @@ function renderFinish() {
       ${errorBox(actionError)}
       <div class="actions"><button class="btn btn-secondary" type="button" data-action="mode-restart">Start another task</button></div>`;
   }
-  const selected = S.extras.selected || [];
   const st = S.setup || {};
   const applied = S.finish.applied || [];
   const postError = S.finish.post_error || "";
-  const selectedNote = selected.length
-    ? `Selected for after first boot: ${selectedExtraLabels()}.`
-    : "No extras were selected for after first boot.";
+  const afterBootLabels = selectedExtraLabels();
+  const removedLabels = removedExtraLabels();
+  const selectedNote = (afterBootLabels === "None after first boot"
+    ? "No extras were selected for after first boot."
+    : `Selected for after first boot: ${afterBootLabels}.`)
+    + (removedLabels.length ? ` Removed from image: ${removedLabels.join(", ")}.` : "");
   const verified = S.install.verified;
   const installBox = S.demo ? "" : verified === true
     ? `<div class="status-box success" role="status"><span class="status-icon">${ICON.check}</span><div><p class="status-title">Install successful</p><p>${esc(S.install.verify_message || "")}</p></div></div>`

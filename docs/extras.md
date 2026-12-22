@@ -3,7 +3,11 @@
 The clean device support does not include these extras. They are optional and
 stay outside the upstream PR. A portable installer preview is in `installer/`;
 it is not published yet and waits for official support. The preview lists
-these extras, with LuCI and the screen packages checked by default. After
+these extras, with LuCI and the screen packages checked by default. Extras
+already in the image are checked and can be unchecked; unchecked extras are
+removed with `apk del` after the first boot (base packages stay, and a new
+image restores them). That removal was checked with `apk --simulate` and in the
+installer demo flow, not yet on hardware. After
 Extras it has a Settings step (screen temperature unit, night screen
 schedule, time zone, root password and Wi-Fi). After the reboot the installer
 sets the root password, installs the selected extras and applies the settings
@@ -11,7 +15,7 @@ automatically. See
 `installer/README.md` and `network-wifi.md` for the Wi-Fi options. After an
 install the extras can also be added with `apk` (snapshots), or compiled into
 a custom image. Packages installed in the overlay are lost on `sysupgrade`;
-packages compiled into the image are not.
+packages compiled into the image stay, except those you uncheck in Extras.
 
 | Option | Packages | Notes |
 |---|---|---|

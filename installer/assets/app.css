@@ -98,26 +98,13 @@ a { color: var(--led-deep); }
 .brand {
   display: flex;
   align-items: center;
-  gap: 11px;
   padding: 0 8px;
 }
-.brand-mark {
-  width: 36px;
-  height: 36px;
-  flex: none;
-  color: var(--ink);
-}
-.brand-copy { display: flex; flex-direction: column; line-height: 1.2; }
-.brand-name {
-  font-family: var(--font-display);
-  font-size: 16px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.brand-sub {
-  margin-top: 3px;
-  font-size: 12px;
-  color: var(--muted);
+.brand-logo {
+  display: block;
+  width: 100%;
+  max-width: 176px;
+  height: auto;
 }
 
 .steps {
@@ -206,6 +193,24 @@ a { color: var(--led-deep); }
   color: var(--muted);
 }
 .topbar-right { display: flex; align-items: center; gap: 10px; }
+.donate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+.donate-btn:hover { background: var(--surface-2); border-color: var(--ink); }
+.donate-btn svg { width: 15px; height: 15px; color: #c2416b; flex: none; }
 .demo-flag {
   padding: 4px 9px;
   border-radius: 6px;

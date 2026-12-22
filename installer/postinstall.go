@@ -34,20 +34,27 @@ func copySetup(setup map[string]any) map[string]any {
 
 func (e *InstallerEngine) appliedItems(selected []string, setup map[string]any) []string {
 	items := []string{}
-	if len(selected) > 0 {
-		labels := map[string]string{}
-		for _, o := range e.extraOptions() {
-			labels[mapStr(o, "id")] = mapStr(o, "label")
-		}
-		parts := make([]string, 0, len(selected))
-		for _, x := range selected {
-			label := labels[x]
-			if label == "" {
-				label = x
+	parts := []string{}
+	removed := []string{}
+	for _, o := range e.extraOptions() {
+		id := mapStr(o, "id")
+		label := mapStr(o, "label")
+		switch mapStr(o, "status") {
+		case "installable":
+			if containsStr(selected, id) {
+				parts = append(parts, label)
 			}
-			parts = append(parts, label)
+		case "included":
+			if !containsStr(selected, id) && len(stringSlice(o["removable"])) > 0 {
+				removed = append(removed, label)
+			}
 		}
+	}
+	if len(parts) > 0 {
 		items = append(items, "Extras: "+strings.Join(parts, ", "))
+	}
+	if len(removed) > 0 {
+		items = append(items, "Removed from image: "+strings.Join(removed, ", "))
 	}
 	if containsStr(selected, "screen") {
 		unit := mapStr(setup, "temp_unit")
@@ -135,7 +142,8 @@ func (e *InstallerEngine) postInstall(payload map[string]any) error {
 	}
 	valid := map[string]bool{}
 	for _, o := range e.extraOptions() {
-		if mapStr(o, "status") == "installable" {
+		status := mapStr(o, "status")
+		if status == "installable" || status == "included" {
 			valid[mapStr(o, "id")] = true
 		}
 	}
@@ -168,7 +176,8 @@ func (e *InstallerEngine) autoPostInstall() error {
 	}
 	valid := map[string]bool{}
 	for _, o := range e.extraOptions() {
-		if mapStr(o, "status") == "installable" {
+		status := mapStr(o, "status")
+		if status == "installable" || status == "included" {
 			valid[mapStr(o, "id")] = true
 		}
 	}
@@ -207,13 +216,22 @@ func (e *InstallerEngine) autoPostInstall() error {
 }
 
 func (e *InstallerEngine) demoPostInstall(selected []string, setup map[string]any) {
-	for _, extra := range selected {
-		e.log("info", fmt.Sprintf("Installing extra '%s' (simulated)", extra))
-		time.Sleep(500 * time.Millisecond)
-	}
-	installed := append([]string{}, selected...)
-	if installed == nil {
-		installed = []string{}
+	installed := []string{}
+	for _, o := range e.extraOptions() {
+		id := mapStr(o, "id")
+		switch mapStr(o, "status") {
+		case "installable":
+			if containsStr(selected, id) {
+				e.log("info", fmt.Sprintf("Installing extra '%s' (simulated)", id))
+				time.Sleep(500 * time.Millisecond)
+				installed = append(installed, id)
+			}
+		case "included":
+			if !containsStr(selected, id) && len(stringSlice(o["removable"])) > 0 {
+				e.log("info", fmt.Sprintf("Removing extra '%s' (simulated)", id))
+				time.Sleep(300 * time.Millisecond)
+			}
+		}
 	}
 	e.mu.Lock()
 	e.finish["post_installed"] = installed
@@ -545,6 +563,24 @@ func (e *InstallerEngine) realPostInstall(host, password string, selected []stri
 		installed = append(installed, eid)
 		e.log("ok", "Installed: "+label)
 	}
+	removed := []string{}
+	for _, option := range e.extraOptions() {
+		eid := mapStr(option, "id")
+		if mapStr(option, "status") != "included" || containsStr(selected, eid) {
+			continue
+		}
+		removable := stringSlice(option["removable"])
+		if len(removable) == 0 {
+			continue
+		}
+		label := mapStr(option, "label")
+		e.log("info", "Removing extra: "+label)
+		if _, err := runChecked(ssh, "apk del "+strings.Join(removable, " "), "Remove "+label, 240*time.Second); err != nil {
+			return err
+		}
+		removed = append(removed, eid)
+		e.log("ok", "Removed: "+label)
+	}
 	if tz := mapStr(setup, "timezone"); tz != "" {
 		if err := e.applyTimezone(ssh, tz); err != nil {
 			return err
@@ -558,7 +594,7 @@ func (e *InstallerEngine) realPostInstall(host, password string, selected []stri
 	if err := e.applyWifi(ssh, setup); err != nil {
 		return err
 	}
-	if len(installed) > 0 {
+	if len(installed) > 0 || len(removed) > 0 {
 		_, _, _, _ = ssh.run("sync", 20*time.Second)
 	}
 	e.mu.Lock()
